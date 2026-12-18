@@ -28,6 +28,8 @@ import sys
 KNOWN_CHROME = ["Google Chrome", "Google Chrome Helper", "Google Chrome Helper (Aperitif)"]
 # Claude Code 原生安装版的可执行文件位置：进程名是版本号，只能按路径认
 CC_PATH = re.compile(r"/\.local/share/claude/versions/[^/]+$")
+# Claude Duet 的主程序叫 Aibo、Helper 叫 AiboXxx，名字里没有 Claude，也只能按安装路径认
+DUET_PATH = re.compile(r"/Applications/Claude Duet\.app/")
 CLAUDE_DOMAINS = ("anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com")
 TELEMETRY_HOST = "http-intake.logs.us5.datadoghq.com"
 ANTHROPIC_CIDR = "160.79.104.0/23"
@@ -191,7 +193,7 @@ def browser_of(name):
 
 def is_claude_proc(name, path):
     return (name.startswith("Claude") or name in ("claude", "claude.exe")
-            or bool(CC_PATH.search(path or "")))
+            or bool(CC_PATH.search(path or "")) or bool(DUET_PATH.search(path or "")))
 
 
 def running_procs(ps_file=None):
@@ -315,7 +317,7 @@ def check_rules(rules, procs):
         noquic = [n for n, p in claude if quic_status(n, p) != "ok"]
         if unrouted:
             say("NG", "这些在跑的 Claude 进程没有进程规则（非 Anthropic 域名的请求会漏到默认节点）: %s"
-                " —— Claude Code 原生安装版进程名是版本号，要用模板③的 PROCESS-PATH-REGEX" % unrouted)
+                " —— Claude Code 原生安装版进程名是版本号，Claude Duet 的进程名是 Aibo，都要用模板③的 PROCESS-PATH-REGEX" % unrouted)
         if noquic:
             say("NG", "这些在跑的 Claude 进程的 UDP 没被拒绝（排在导流规则前）: %s" % noquic)
         if not unrouted and not noquic:

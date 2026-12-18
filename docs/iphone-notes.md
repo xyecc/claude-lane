@@ -57,6 +57,23 @@
 > 两条 keyword 已覆盖 claude.ai / claude.com / claudeusercontent.com / anthropic.com 全套，不必再加 DOMAIN-SUFFIX。
 > 可选兜底：`IP-CIDR` `160.79.104.0/23` → LOCAL-SERVERS（Anthropic 自有段，DNS 被污染时用）。
 
+### 用 Claude Duet 的话，再加这几条（2026-12-19）
+
+iOS 不能按程序分流，Duet 连的非 Claude 域名要单独写。第 1 条是嵌套规则，图形表单不好填，走「配置 → 带 ✔ 的配置 → 编辑纯文本」，贴在 `[Rule]` 正下方，保存后点「使用配置」：
+
+```
+AND,((PROTOCOL,UDP),(IP-CIDR,34.186.249.240/32)),REJECT-NO-DROP
+IP-CIDR,34.186.249.240/32,LOCAL-SERVERS,no-resolve
+DOMAIN,o1158394.ingest.us.sentry.io,LOCAL-SERVERS
+```
+
+- 策略名以自己配置里 `DOMAIN-KEYWORD,claude` 那行为准，可能是 `LOCAL-SERVERS`，也可能直接是静态节点的名字。
+- 前两条管**语音通话**：拒绝 UDP、让它改走 TCP，再把 TCP 导到静态 IP；不打语音可以不加。第三条是错误上报。
+- 地址都是在 **Mac 版** Duet 上抓到的。语音服务器只有 IP、没有域名，哪天换了这两条会**静默失效**，所以长时间语音更建议在 Mac 上打。
+- 规则已在真机上加好、`claude.ai` 出口验证通过；**手机上的语音走向还没实测**。查法：「数据 → 代理」打开「启用日志记录」，打一通，找 `34.186.249.240` 看策略。
+- 确认 `[General]` 里有 `udp-policy-not-supported-behaviour = REJECT`：节点不支持 UDP 时直接拒绝，而不是直连。
+- 别点「更新配置」，它会用远程版本覆盖本地修改。
+
 ## 4. 验收（必做，两条都要对）
 
 📷 I11（trace 页 `ip=` 行）· 📷 I12（ipify 页）

@@ -43,6 +43,9 @@ prepend:
   - "AND,((PROCESS-NAME,claude.exe),(NETWORK,UDP)),REJECT"
   - "AND,((PROCESS-NAME,claude),(NETWORK,UDP)),REJECT"
   - "AND,((PROCESS-PATH-REGEX,/.local/share/claude/versions/),(NETWORK,UDP)),REJECT"
+  #    Claude Duet（v1.2.4 起）：进程名是 Aibo，按安装路径认，说明见第 3 节。语音通话用到 WebRTC（UDP），
+  #    不拒就会从机场或国内 IP 出去；拒绝后会自动改用 TCP/443（2026-12-19 实测）
+  - "AND,((PROCESS-PATH-REGEX,/Applications/Claude Duet.app/),(NETWORK,UDP)),REJECT"
 
   # ── 3. Claude 桌面版按进程名导流（最可靠，不受 DNS/IP 影响；顺带覆盖 claude CLI）
   - "PROCESS-NAME,Claude Helper,Claude"
@@ -62,6 +65,9 @@ prepend:
   #    在 mihomo 眼里进程名就是版本号（如 2.1.316），每次升级都变，上面两条按名字的规则抓不到，
   #    只能按路径匹配（2026-11-02 实测）。PROCESS-PATH-REGEX 需要 mihomo ≥ v1.18.5
   - "PROCESS-PATH-REGEX,/.local/share/claude/versions/,Claude"
+  # ⚠️ Claude Duet（Mac 版）的主程序叫 Aibo、Helper 叫 AiboXxx，名字里没有 Claude，只能按安装路径匹配。
+  #    2026-12-19 实测：不加这条，它的 sentry.io 错误上报和 fcmtoken.googleapis.com 推送注册走的是机场节点（新加坡）
+  - "PROCESS-PATH-REGEX,/Applications/Claude Duet.app/,Claude"
 
   # ── 4. 域名兜底（网页版、Claude Code、其他工具）
   - "DOMAIN-SUFFIX,anthropic.com,Claude"

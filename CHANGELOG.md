@@ -6,6 +6,19 @@
 
 ---
 
+## v1.2.4 — 2026-12-19（装了 Claude Duet 的机器需要对齐）
+
+**修复：Claude Duet（Mac 版）有一部分流量没走静态 IP。** 它的进程名是 `Aibo`，不带 Claude 字样，模板③的进程规则全都匹配不到，`verify.sh` 也不认识它，所以不会报红。实测 `sentry.io` 错误上报和 `fcmtoken.googleapis.com` 推送注册走了机场节点（新加坡）。
+
+- 模板③新增两条，按安装路径 `/Applications/Claude Duet.app/` 匹配：一条拒绝 UDP，一条导流到 Claude 组
+- `lanecheck.py`（`verify.sh` 第 3、5 项）认得 Duet 了：没规则、或者它的连接没走 Claude 组都会报红
+- `selftest.sh` 新增第 16 组，用例 67 → **70**；旧版脚本跑这组 3 条全失败
+- `docs/iphone-notes.md`：补上小火箭里 Duet 要加的规则（手机语音走向尚未实测）
+- Clash Verge 2.6.0（mihomo v1.19.35）实测兼容，已记入 `docs/compatibility.md`；这一版不再接受按文件路径热重载，只能走 GUI 激活
+- 实机验证（2026-12-19）：GUI 激活后，Duet 的 TCP 连接命中路径规则、走静态 IP；语音通话的 UDP 被拒 1～2 秒后自动改用 TCP/443，同样走静态 IP；`verify.sh --save-baseline` 六项全绿
+
+**已部署的机器**：按 `CLAUDE.md`「已部署的机器：升级对齐」补上这两条，GUI 激活后跑 `verify.sh --save-baseline`。没装 Duet 的机器不受影响。
+
 ## v1.2.3 — 2026-11-05（加固，建议每台机器都重新对齐）
 
 **加固：发往 Claude 的 UDP 一律拒绝，不管是哪个程序发的。** 这条专线不支持 UDP（静态节点 `udp: false`），所以发往 Claude 的 UDP 只有两种结局：被拒绝后程序自动改用 TCP，或者被 mihomo 跳过所有规则、从国内 IP 直连（v1.2.2 修的就是后一种事故）。v1.2.2 只按程序名拦了 Chrome 和 Claude 自己，换 Safari / Edge / Arc 打开 claude.ai，或者下次哪个程序再改名，照样会漏。

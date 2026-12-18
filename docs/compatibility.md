@@ -16,6 +16,7 @@
 | 2.5.1（2026-08 ~ 10） | `/tmp/verge/verge-mihomo.sock` | `$CFG/service-logs/service/service_latest.log` | 2026-09-24 `verify.sh` 全绿并记基线；日志路径来自 2026-10-05 的修复提交 |
 | **2.5.8**（2026-10 起） | **`/var/run/clash-verge-service/users/<uid>/verge-mihomo.sock`**（服务模式，由内核启动参数 `-ext-ctl-unix` 指定） | **读不到**：写在 `/Library/Application Support/clash-verge-service/users/<uid>/`，只有 root 能读；`$CFG/service-logs/service/` 是空的 | 2026-11-02 实测 |
 | **2.5.9 / 2.5.10**（2026-11 起，捆绑 mihomo v1.19.33） | 同 2.5.8 | 同 2.5.8（读不到） | 2026-11-05 从 2.5.8 升到 2.5.10 实测：`verify.sh` 六项全绿，增强文件和规则原样生效 |
+| **2.6.0**（捆绑 mihomo v1.19.35） | 同 2.5.8 | 同 2.5.8（读不到） | 2026-12-19 实测：GUI 点订阅卡片激活正常，`verify.sh` 六项全绿（第 1、5 项都真的执行了）。**按文件路径热重载被拒**：`PUT /configs` 传 `$CFG/clash-verge.yaml` 返回 400「path is not subpath of home directory or SAFE_PATHS」，所以 `CLAUDE.md` Phase 4 的备选办法在这一版不能用，老老实实走 GUI 激活 |
 
 `$CFG` = `~/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev`
 
@@ -68,6 +69,16 @@
 | 版本 | 进程名 | 证据 |
 |---|---|---|
 | 2026-07 ~ 4.4212.0 | `Claude`、`Claude Helper`、`Claude Helper (GPU)`、`Claude Helper (Renderer)`、`Claude Helper (Plugin)` | 2026-11-02 实测没变 |
+
+## Claude Duet（macOS）
+
+| 版本 | 进程名 | 规则写法 | 证据 |
+|---|---|---|---|
+| 1.261214 | **`Aibo`**，Helper 是 `AiboComputerUseHelper`、`AiboArtifactHost`、`AiboAppCommands` 等（名字里都没有 Claude） | `PROCESS-PATH-REGEX,/Applications/Claude Duet.app/` | 2026-12-19 实测（v1.2.4 起模板③已包含） |
+
+- **不加规则会漏什么**（2026-12-19 实测）：`claude.ai`、`api.anthropic.com` 有域名规则兜着；但 `o1158394.ingest.us.sentry.io`（错误上报）和 `fcmtoken.googleapis.com`（推送注册）走了机场节点。
+- **语音通话**（2026-12-19 实测两通）：先向 `34.186.249.240:3478`（Google Cloud us-east5，只有 IP、没有域名）发 UDP，被模板③连续拒绝，1～2 秒后自动改用同一地址的 TCP/443，走静态 IP，双向持续有数据。所以**拒绝 UDP 不会让语音断掉**。
+- 语音服务器不是 Anthropic 的域名或 IP 段，**只有进程规则抓得到**；iOS 没有进程分流，手机上的 Duet 语音不在覆盖范围内。2026-12-19 抓到两通独立通话（相隔约 4 分钟），地址相同；长期是否固定，未确认。
 
 ---
 

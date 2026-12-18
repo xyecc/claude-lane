@@ -408,6 +408,24 @@ OUT=$(python3 "$LC" conns "$T15/udp-leak.json" 2>&1); RC=$?
 [ "$RC" = "1" ] && [ "$(printf '%s\n' "$OUT" | grep -c '发往 Claude 的 UDP 没被拒绝')" = 2 ] \
   && ok "非 Chrome 程序（Safari 等）发往 Claude 的 UDP 漏流、只有 IP 没有域名的也能抓到" || ng "没抓到非 Chrome 的 UDP 漏流：${OUT}"
 
+echo "[16] Claude Duet（v1.2.4）：进程名是 Aibo、不带 Claude 字样，只能按安装路径认"
+T16="$SANDBOX/t16"; mkdir -p "$T16"
+DUET="/Applications/Claude Duet.app/Contents"
+printf 'Aibo\t%s/MacOS/Aibo\nAiboComputerUseHelper\t%s/XPCServices/AiboComputerUseHelper.xpc/Contents/MacOS/AiboComputerUseHelper\n' "$DUET" "$DUET" > "$T16/ps-duet.txt"
+OUT=$(python3 "$LC" rules "$T10/paren.json" --ps "$T16/ps-duet.txt" 2>&1); RC=$?
+[ "$RC" = "1" ] && printf '%s' "$OUT" | grep -q '没有进程规则.*Aibo' && printf '%s' "$OUT" | grep -q 'UDP 没被拒绝.*Aibo' \
+  && ok "Duet 在跑但没有路径规则时会报红（导流和 UDP 各一条）" || ng "没发现 Duet 没被覆盖（退出码 ${RC}）：${OUT}"
+OUT=$(python3 "$LC" rules "$HERE/../templates/3-rules.yaml" --ps "$T16/ps-duet.txt" 2>&1); RC=$?
+[ "$RC" = "0" ] && printf '%s' "$OUT" | grep -q '^OK 在跑的 Claude 进程都有规则.*Aibo' && ok "模板③覆盖 Duet 主程序和它的 Helper" || ng "模板③没覆盖 Duet：${OUT}"
+cat > "$T16/leak.json" <<'EOF'
+{"connections":[
+ {"metadata":{"network":"tcp","host":"o1.ingest.us.sentry.io","destinationPort":"443","process":"Aibo","processPath":"/Applications/Claude Duet.app/Contents/MacOS/Aibo"},"rule":"DomainSuffix","chains":["SG","Proxies"]},
+ {"metadata":{"network":"udp","host":"","destinationIP":"203.0.113.9","destinationPort":"3478","process":"Aibo","processPath":"/Applications/Claude Duet.app/Contents/MacOS/Aibo"},"rule":"","chains":["DIRECT"]}]}
+EOF
+OUT=$(python3 "$LC" conns "$T16/leak.json" 2>&1); RC=$?
+[ "$RC" = "1" ] && [ "$(printf '%s\n' "$OUT" | grep -c '^NG')" = 2 ] \
+  && ok "Duet 的错误上报走机场、语音 UDP 直连都会被识别为漏流" || ng "没抓到 Duet 漏流：${OUT}"
+
 echo
 if [ "$FAIL" -eq 0 ]; then
   printf '\033[32m== 全部 %s 项通过 ==\033[0m\n' "$PASS"
