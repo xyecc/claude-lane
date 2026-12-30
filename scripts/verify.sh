@@ -16,11 +16,25 @@ if [ -n "$MISSING" ]; then
   exit 1
 fi
 
-# --save-baseline：把这次实测到的真实出口 IP 记为基线，以后每次验证都跟它比
-SAVE_BASELINE=0
-[ "${1:-}" = "--save-baseline" ] && SAVE_BASELINE=1
-
 HERE="$(cd "$(dirname "$0")" && pwd)"
+SAVE_BASELINE=0
+REDACT=0
+for arg in "$@"; do
+  case "$arg" in
+    --save-baseline) SAVE_BASELINE=1 ;;
+    --redact) REDACT=1 ;;
+    *) echo "用法: bash scripts/verify.sh [--redact] [--save-baseline]" >&2; exit 2 ;;
+  esac
+done
+# 只过滤最终报告，地址比较和本地基线仍用原值。非零退出码也要保留。
+if [ "$REDACT" = 1 ]; then
+  set --
+  [ "$SAVE_BASELINE" = 1 ] && set -- --save-baseline
+  set -o pipefail
+  bash "$HERE/verify.sh" "$@" 2>&1 | python3 -I -S "$HERE/redact_ip.py" --text
+  exit $?
+fi
+
 # socket / 内核日志的位置随 Verge 版本变（2.5.8 起 socket 在 /var/run/clash-verge-service/…，日志在 root 目录读不到），
 # 一律交给 probe.sh 自动探测，别再写死（v1.2.1 写死 /tmp/verge/… 在 2.5.8 上直接崩了三项）。见 docs/compatibility.md
 . "$HERE/probe.sh"      # 设置 CFG / GEN / SOCK（找不到为空）/ LOG（读不到为空）

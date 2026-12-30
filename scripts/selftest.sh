@@ -347,7 +347,7 @@ case "$*" in
   *claude.ai/cdn-cgi/trace*)
     n=$(( $(cat "$cnt" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$cnt"
     [ "$n" -le "$FAKE_FAILS" ] && exit 35
-    printf 'ip=203.0.113.50\nloc=US\n' ;;
+    printf 'ip=%s\nloc=US\n' "${FAKE_TRACE_IP:-203.0.113.50}" ;;
   *api.ipify.org*) printf '198.51.100.20' ;;
   *) exit 7 ;;
 esac
@@ -425,6 +425,17 @@ EOF
 OUT=$(python3 "$LC" conns "$T16/leak.json" 2>&1); RC=$?
 [ "$RC" = "1" ] && [ "$(printf '%s\n' "$OUT" | grep -c '^NG')" = 2 ] \
   && ok "Duet 的错误上报走机场、语音 UDP 直连都会被识别为漏流" || ng "没抓到 Duet 漏流：${OUT}"
+
+echo "[17] 体检报告打码（--redact）"
+python3 "$HERE/test_redact_ip.py" && ok "公网 IPv4/IPv6 打码，内网地址和版本号不动" || ng "打码单元测试失败"
+printf '{"claude_exit_ip": "8.8.4.4"}\n' > "$CFG14/claude-lane-state.json"
+OUT=$(with_timeout 60 env PATH="$BIN14:$PATH" FAKE_DIR="$SANDBOX" FAKE_FAILS=0 FAKE_TRACE_IP=8.8.4.4 \
+  CLAUDE_LANE_CFG="$CFG14" CLAUDE_LANE_SOCK="$SANDBOX/nope.sock" bash "$HERE/verify.sh" --redact 2>&1)
+RC=$?
+# verify.sh 的失败退出码是未通过的检查项数，各机器不同。
+[ "$RC" -gt 0 ] && printf '%s' "$OUT" | grep -q "== $RC 项未通过" \
+  && printf '%s' "$OUT" | grep -q '与基线一致' && printf '%s' "$OUT" | grep -q '<PUBLIC_IP_' \
+  && ! printf '%s' "$OUT" | grep -Fq '8.8.4.4' && ok "报告脱敏保留比较结果和退出码" || ng "报告脱敏或退出码异常"
 
 echo
 if [ "$FAIL" -eq 0 ]; then

@@ -9,7 +9,7 @@
 - **效果**：Anthropic 看到的出口 IP = 你的静态住宅 IP，永久固定；其他网站的线路和速度不受影响。
 - **代价**：一份美国静态住宅 IP（约 $4–6/月，最低档就够）+ 你已有的机场订阅（套餐里必须有美国节点）。
 - **你要动手的只有 4 件事**：（新装 Verge 时）贴一次订阅链接 → 自己跑一次 `scripts/set-credentials.sh` → 在 Clash Verge「订阅」页点一下订阅卡片 → 去 claude.ai 撤销旧会话重登。其余全由 agent 完成，凭证不进对话。
-- **实际使用情况**：作者已稳定使用约一年，跨两台 Mac、一台 Windows、一台 iPhone，期间账号零异常封禁。仓库 2026-04 才整理成文，git 历史比实际使用时间短；排障手册里的 12 个坑全部来自真实故障。
+- **实际使用情况**：这是作者自己搭环境攒下来的一些经验，跨两台 Mac、一台 Windows、一台 iPhone 用了约一年。**它只管网络出口，没办法保证账号百分之百不被封。** 仓库 2026-04 才整理成文，git 历史比实际使用时间短；排障手册里的 14 个坑全部来自真实故障。
 
 ![架构：只有 Claude 流量走链式静态住宅 IP](docs/assets/architecture.svg)
 
@@ -93,7 +93,7 @@ cd ~ && curl -fL https://codeload.github.com/xyecc/claude-lane/zip/refs/heads/ma
 bash scripts/verify.sh
 ```
 
-它会拿当前出口和**部署时实测记录的基线**比对（存在 `claude-lane-state.json`），所以能发现「出口悄悄换了」；换过静态 IP 之后用 `--save-baseline` 更新基线。配好的机器应该长这样（IP 是示例）：
+它会拿当前出口和**部署时实测记录的基线**比对（存在 `claude-lane-state.json`），所以能发现「出口悄悄换了」；换过静态 IP 之后用 `--save-baseline` 更新基线。要把结果发给别人看，加 `--redact`，报告里的公网 IP 会打码。配好的机器应该长这样（IP 是示例）：
 
 ```
 == Claude 专线验证 ==
@@ -135,11 +135,12 @@ bash scripts/verify.sh
 | `CLAUDE.md` | agent 执行手册（含安装迁移的全阶段流程，Claude Code 进入本目录自动加载） |
 | `templates/` | 4 个 Clash 增强文件模板（填空即用）+ `optional-payment-rules.yaml`（可选：订阅付款走静态 IP，默认不启用） |
 | `scripts/verify.sh` | 一键六项验证（`--save-baseline` 记录出口基线） |
+| `scripts/redact_ip.py` | 把文本里的公网 IP 打码，`verify.sh --redact` 用的就是它 |
 | `scripts/probe.sh` | 环境探测：各组件版本、mihomo socket 位置、兼容性提示（agent 第一步就跑它） |
 | `scripts/lanecheck.py` | 规则覆盖 / 实时连接漏流判定（verify.sh 调用，也可单独用来排查） |
 | `scripts/set-credentials.sh` | 本地隐藏输入写凭证，不经过 AI 对话 |
 | `scripts/backup.sh` / `rollback.sh` | 按次备份 / 精确回滚某次部署（新建的文件会被删除） |
-| `scripts/selftest.sh` | 烟雾测试 70 项（沙箱跑，改脚本后先跑它） |
+| `scripts/selftest.sh` | 烟雾测试 72 项（沙箱跑，改脚本后先跑它） |
 | `docs/manual-setup.md` | 人肉版部署手册（不用 agent 的等价流程） |
 | `docs/troubleshooting.md` | 排障手册（14 个真实踩过的坑） |
 | `docs/compatibility.md` | 版本兼容记录：Clash Verge / mihomo / Chrome / Claude 各版本的路径与进程名差异（升级后出怪事先看它） |

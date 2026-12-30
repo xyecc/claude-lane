@@ -6,6 +6,13 @@
 
 ---
 
+## 未发布
+
+- `verify.sh` 新增 `--redact`：体检报告里的公网 IP 换成 `<PUBLIC_IP_n>` 再输出，方便发给别人或贴进对话。比较和基线仍用原值，退出码不变
+- 新增 `scripts/redact_ip.py`，可以单独给日志打码：`python3 -I -S scripts/redact_ip.py --text < example.log`。只认公网 IP，发出去之前仍要自己检查账号密码
+- README 去掉「账号零异常封禁」的说法：这套方案只管网络出口，没办法保证账号百分之百不被封
+- 网络模板未变，已部署的机器不用动
+
 ## v1.2.4 — 2026-12-19（装了 Claude Duet 的机器需要对齐）
 
 **修复：Claude Duet（Mac 版）有一部分流量没走静态 IP。** 它的进程名是 `Aibo`，不带 Claude 字样，模板③的进程规则全都匹配不到，`verify.sh` 也不认识它，所以不会报红。实测 `sentry.io` 错误上报和 `fcmtoken.googleapis.com` 推送注册走了机场节点（新加坡）。
