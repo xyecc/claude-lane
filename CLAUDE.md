@@ -6,7 +6,6 @@
 
 通用约定：
 
-- 公网 IP 只用于本地比较。体检报告用 `bash scripts/verify.sh --redact`，需要保存基线时在末尾加 `--save-baseline`。查看日志时先在本机过滤，例如 `set -o pipefail; tail -n 50 "$LOG" 2>&1 | python3 -I -S scripts/redact_ip.py --text`。不要把含原始地址的输出贴进对话。
 - Clash Verge Rev 配置目录：`$HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev`（下文记作 `$CFG`）
 - **路径和进程名会随上游版本变，一律探测，不要写死、不要凭记忆**（已知差异全在 `docs/compatibility.md`）：
   - Mihomo 控制 API：先 `SOCK=$(bash scripts/probe.sh --sock)`，再 `curl --unix-socket "$SOCK" http://localhost/<endpoint>`。Verge 2.5.8 的 socket 在 `/var/run/clash-verge-service/users/<uid>/`，老版本在 `/tmp/verge/`，而且生成配置里写的路径不可信
@@ -36,7 +35,7 @@
 1. 装 Verge：`brew install --cask clash-verge-rev`；没有 Homebrew 就把官方下载页给用户手动装：https://github.com/clash-verge-rev/clash-verge-rev/releases
 2. 问用户要**机场订阅链接**（机场官网 / 订单邮件里有），让用户打开 Verge →「订阅」页 → 粘贴链接 → 导入。然后读 `$CFG/profiles.yaml` 确认出现了 `type: remote` 条目。
 3. 让用户在 Verge 设置里开 **TUN 模式**、保持**规则模式**；同时退出旧代理软件。
-4. 用 `curl -fsS --max-time 15 -o /dev/null https://api.ipify.org` 检查连通性，成功才进 Phase 0。
+4. 验证基础网络通：`curl -sS --max-time 15 https://api.ipify.org` 有返回才进 Phase 0。
 
 STOP 条件：用户不肯退出旧代理软件；用户拿不到订阅链接。
 
@@ -53,7 +52,7 @@ STOP 条件：用户不肯退出旧代理软件；用户拿不到订阅链接。
 2. **TUN + 规则模式**：`$CFG/clash-verge.yaml` 里 `tun:` 段 `enable: true`；`mode: rule`
 3. **订阅已导入且含美国节点**：API `GET /proxies`，在节点名里搜（不区分大小写）「美国 | US | USA | America | United States | 🇺🇸 | Los Angeles | LA | San Jose | Seattle | Dallas | Phoenix | Ashburn | LAX | SJC」，把找到的美国节点名列出来（Phase 1 要用）。注意 `US` 会误匹配 `AUS`（澳洲）/`RUS`（俄罗斯），人工过一遍剔除。**一个都没搜到时不要直接 STOP**：先把订阅的完整节点名列表贴给用户人工指认（机场命名千奇百怪），用户确认确实没有美国节点才停
 4. **排查其他 VPN（红线）**：`scutil --nc list`，除 Tailscale 外任何处于 `(Connected)` 的 VPN（尤其 Shadowrocket）都必须先让用户断开并建议卸载。**STOP：用户不处理就不继续**——这是实测导致整机断网的雷。
-5. **出口比较**由 Phase 5 的验证脚本在本机完成，体检阶段无需在对话中记录公网 IP。
+5. **当前出口基线**：`curl -sS --max-time 15 https://api.ipify.org?format=json` 记下当前机场出口 IP，后面对比用
 6. **平台与依赖**：`uname` 必须是 `Darwin`（本方案只支持 macOS，Windows/Linux 直接告诉用户不支持、指向 `docs/porting.md`）；`command -v python3 curl` 都要有（`verify.sh` 依赖；python3 缺失见 `docs/troubleshooting.md` 第 11 条——装 python.org 官方 pkg 即可，不必让用户装 1.5 GB 的 Xcode 命令行工具）；用到 brew 安装时先确认 `command -v brew`，没有就给官方下载页让用户手动装，别假设有 Homebrew
 
 STOP 条件：Clash 没装/没跑 → 回 Phase -1 处理；订阅里没有美国节点 → 让用户换含美国节点的套餐。
@@ -123,14 +122,14 @@ TUN 没接管路由 / 出现 `add route: ... file exists` → 有别的 VPN 占�
 ## Phase 5：验证
 
 ```bash
-bash scripts/verify.sh --redact --save-baseline
+bash scripts/verify.sh --save-baseline
 ```
 
 六项全绿才算部署完成。任何一项红 → 按脚本输出的提示对照 `docs/troubleshooting.md`，修完重跑。**禁止在验证不过的情况下宣布完成。**
 
 第 3、5 项拿**此刻真实在跑的进程、真实的连接**做判断，所以跑之前让 Chrome（开着 claude.ai）、Claude 桌面版、Claude Code 都处于运行状态，结果才有代表性。第 5 项提示「此刻没有 Claude 相关连接可查」时，开着 claude.ai 再跑一次。
 
-`--save-baseline` 只在全绿时把出口 IP 写入本机 `$CFG/claude-lane-state.json`。日常体检运行 `bash scripts/verify.sh --redact`，脚本用原值和基线比较，再对报告脱敏。
+`--save-baseline` 会把这次实测到的**真实出口 IP** 记进 `$CFG/claude-lane-state.json`（只在全绿时才写）。以后日常体检直接 `bash scripts/verify.sh`，它就跟这个基线比——能发现"出口悄悄换了"，这是只比配置里的服务器地址做不到的。
 
 ## Phase 6：客户端收尾
 
@@ -170,10 +169,10 @@ bash scripts/rollback.sh                 # 不给 id 就回滚【最近一次】
 
 适用于：`verify.sh` 末尾报「配置漂移」，或者以前好好的突然出问题（比如 claude.ai 跳「App unavailable in region」、会话显示日本）。**不要整份重写增强文件**，用户可能在里面加过自己的规则。
 
-1. `bash scripts/probe.sh` + `bash scripts/verify.sh --redact`，先看哪项红。红项先对照 `docs/troubleshooting.md` 定位原因，别急着改
+1. `bash scripts/probe.sh` + `bash scripts/verify.sh`，先看哪项红。红项先对照 `docs/troubleshooting.md` 定位原因，别急着改
 2. 定一个 deployment id 并备份 rules 文件（以及要改的其他增强文件）：`CLAUDE_LANE_DEPLOY_ID=$(date +%Y%m%d-%H%M%S) bash scripts/backup.sh "$CFG/profiles/<rules uid>.yaml"`
 3. 对照 `templates/3-rules.yaml`，把本机文件里缺的或过时的规则补进去，用户自己加的规则原样保留。可以先离线核对：`python3 scripts/lanecheck.py rules "$CFG/profiles/<rules uid>.yaml"`
-4. 让用户在 GUI 点订阅卡片激活 → `bash scripts/verify.sh --redact --save-baseline`。全绿时会把本机的模板版本更新成当前仓库版本
+4. 让用户在 GUI 点订阅卡片激活 → `bash scripts/verify.sh --save-baseline`。全绿时会把本机的模板版本更新成当前仓库版本
 5. 告诉用户 deployment id；如果漏流期间开过 claude.ai，提醒他去撤销归属地不对的会话
 
 ## 遇到 docs/compatibility.md 里没记录的版本 / 现象
@@ -193,4 +192,4 @@ bash scripts/rollback.sh                 # 不给 id 就回滚【最近一次】
 - 用户在 claude.ai 会话列表看到当前会话归属地 = 静态 IP 地区
 - 用户知道三条红线
 
-汇报出口是否与基线一致、使用的节点和验证结果，省略公网 IP 原值。
+把最终状态（静态 IP、走了哪个美国节点、验证结果）汇总成几句话报告给用户，收工。
