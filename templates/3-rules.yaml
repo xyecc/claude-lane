@@ -16,8 +16,14 @@ prepend:
   - "AND,((DOMAIN-SUFFIX,claude.ai),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,claude.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,claudeusercontent.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,claudemcpcontent.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,hcaptcha.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,challenges.cloudflare.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-KEYWORD,anthropic),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-KEYWORD,claude),(NETWORK,UDP)),REJECT"
   - "AND,((IP-CIDR,160.79.104.0/23,no-resolve),(NETWORK,UDP)),REJECT"
+  - "AND,((IP-CIDR,153.61.224.0/22,no-resolve),(NETWORK,UDP)),REJECT"
 
   # ── 1. Chrome 的 QUIC（UDP/443）会绕过域名规则漏出去，拒绝后无感回落 TCP
   #    漏到哪取决于节点支不支持 UDP：支持 → 漏到机场默认节点（实测显示日本）；
@@ -74,7 +80,16 @@ prepend:
   - "DOMAIN-SUFFIX,claude.com,Claude"
   - "DOMAIN-SUFFIX,claude.ai,Claude"
   - "DOMAIN-SUFFIX,claudeusercontent.com,Claude"
+  - "DOMAIN-SUFFIX,claudemcpcontent.com,Claude"
   - "DOMAIN-KEYWORD,anthropic,Claude"
+  #    名字里带 claude 的都走这里，官方以后加新域名也能自动覆盖（v1.2.5）。
+  #    代价：第三方网站域名里带 claude 的也会走静态 IP，量很小
+  - "DOMAIN-KEYWORD,claude,Claude"
+  #    登录 claude.ai 时的人机验证（v1.2.5，官方域名表要求放行：code.claude.com/docs/en/network-config）。
+  #    不加的话，claude.ai 走美国静态 IP、验证却走机场节点，同一次登录出现两个地区的 IP。
+  #    别的网站用到这两家验证时也会走静态 IP，流量很小；只写这两个主机名，不要写 cloudflare.com
+  - "DOMAIN-SUFFIX,hcaptcha.com,Claude"
+  - "DOMAIN-SUFFIX,challenges.cloudflare.com,Claude"
 
   # ── 4b. Claude Code 的遥测域名（⚠️ 别省，2026-07-25 实测这条不加就在漏）
   # 为什么必须靠域名而不是进程规则：实测发现 mihomo 对这条连接**识别不出进程**
@@ -84,9 +99,12 @@ prepend:
   # 后者会把其他网站的 Datadog 前端埋点也拽进静态 IP，反而污染"这个 IP 只访问 Anthropic"的画像。
   # 如果哪天日志里出现别的分片（us3 / eu1 等），照样式加一条；verify.sh 的漏流扫描会替你发现。
   - "DOMAIN-SUFFIX,http-intake.logs.us5.datadoghq.com,Claude"
+  #    错误上报（v1.2.5，同样在官方域名表里）
+  - "DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com,Claude"
 
-  # ── 5. Anthropic 自有 IP 段兜底
+  # ── 5. Anthropic 自有 IP 段兜底（官方列表：platform.claude.com/docs/en/api/ip-addresses 的 Inbound 一节）
   - "IP-CIDR,160.79.104.0/23,Claude,no-resolve"
+  - "IP-CIDR,153.61.224.0/22,Claude,no-resolve"
 
   # ── 6. 支付规则已移出本模板（默认不启用）
   #    见 templates/optional-payment-rules.yaml：副作用是【任何网站】的 Stripe/Google Pay 付款

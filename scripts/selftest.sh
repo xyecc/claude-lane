@@ -266,10 +266,19 @@ cat > "$T10/paren.json" <<'EOF'
  {"type":"AND","payload":"((DomainSuffix,claudeusercontent.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainKeyword,anthropic) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((IPCIDR,160.79.104.0/23) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((DomainSuffix,claudemcpcontent.com) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((DomainSuffix,hcaptcha.com) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((DomainSuffix,challenges.cloudflare.com) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((DomainSuffix,browser-intake-us5-datadoghq.com) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((IPCIDR,153.61.224.0/22) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((ProcessNameRegex,^Google Chrome) && (Network,udp) && (DstPort,443))","proxy":"REJECT"},
  {"type":"AND","payload":"((ProcessName,Claude Helper (GPU)) && (Network,udp))","proxy":"REJECT"},
  {"type":"ProcessName","payload":"Claude Helper (GPU)","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"claude.com","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"claudemcpcontent.com","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"hcaptcha.com","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"challenges.cloudflare.com","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"browser-intake-us5-datadoghq.com","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"http-intake.logs.us5.datadoghq.com","proxy":"Claude"}]}
 EOF
 printf 'Claude Helper (GPU)\t/x/Claude Helper (GPU)\n' > "$T10/ps-gpu.txt"
@@ -393,7 +402,7 @@ cat > "$T15/port.json" <<'EOF'
  {"type":"AND","payload":"((IPCIDR,160.79.104.0/23) && (Network,udp) && (DstPort,443))","proxy":"REJECT"}]}
 EOF
 OUT=$(python3 "$LC" rules "$T15/port.json" --ps /dev/null 2>&1)
-printf '%s' "$OUT" | grep -q '没有按目的地拒绝' && ok "只拦 UDP/443 不算数（其他端口的 UDP 照样会直连）" || ng "带端口条件的拦截被误当成完整：${OUT}"
+printf '%s' "$OUT" | grep '没有按目的地拒绝' | grep -q "'anthropic.com'" && ok "只拦 UDP/443 不算数（其他端口的 UDP 照样会直连）" || ng "带端口条件的拦截被误当成完整：${OUT}"
 printf 'Microsoft Edge Helper\t/Applications/Microsoft Edge.app/x/Microsoft Edge Helper\n' > "$T15/ps-edge.txt"
 OUT=$(python3 "$LC" rules "$T10/paren.json" --ps "$T15/ps-edge.txt" 2>&1)
 ! printf '%s' "$OUT" | grep -q '^WARN.*Edge' && ok "有按目的地拦截时，Edge 在跑不再误报" || ng "有按目的地拦截时 Edge 仍被提醒：${OUT}"
@@ -436,6 +445,27 @@ RC=$?
 [ "$RC" -gt 0 ] && printf '%s' "$OUT" | grep -q "== $RC 项未通过" \
   && printf '%s' "$OUT" | grep -q '与基线一致' && printf '%s' "$OUT" | grep -q '<PUBLIC_IP_' \
   && ! printf '%s' "$OUT" | grep -Fq '8.8.4.4' && ok "报告脱敏保留比较结果和退出码" || ng "报告脱敏或退出码异常"
+
+echo "[18] 官方域名表补漏（v1.2.5）：人机验证、连接器内容、网页错误上报、第二段 IP"
+T18="$SANDBOX/t18"; mkdir -p "$T18"
+OUT=$(python3 "$LC" rules "$HERE/../templates/3-rules.yaml" --ps /dev/null 2>&1); RC=$?
+[ "$RC" = "0" ] && printf '%s' "$OUT" | grep -q '^OK 人机验证' && ok "模板③带齐官方要求的域名" || ng "模板③缺官方要求的域名：${OUT}"
+# 拿掉新增的几条 = v1.2.4 的规则，必须报红并点名缺哪个
+grep -vE 'hcaptcha|challenges\.cloudflare|claudemcpcontent|browser-intake|153\.61|KEYWORD,claude' "$HERE/../templates/3-rules.yaml" > "$T18/v124.yaml"
+OUT=$(python3 "$LC" rules "$T18/v124.yaml" --ps /dev/null 2>&1); RC=$?
+MISS=0; for d in hcaptcha.com challenges.cloudflare.com claudemcpcontent.com browser-intake-us5-datadoghq.com 153.61.224.0/22; do
+  printf '%s' "$OUT" | grep -q "^NG.*$d" || MISS=$((MISS+1)); done
+[ "$RC" = "1" ] && [ "$MISS" = 0 ] && ok "v1.2.4 的旧规则会报红，五个地址都点到名" || ng "旧规则缺的地址有 ${MISS} 个没报出来：${OUT}"
+cat > "$T18/leak.json" <<'EOF'
+{"connections":[
+ {"metadata":{"network":"tcp","host":"newassets.hcaptcha.com","destinationPort":"443","process":"Google Chrome Helper (Aperitif)"},"rule":"Match","chains":["JP","Final"]},
+ {"metadata":{"network":"tcp","host":"x.claudemcpcontent.com","destinationPort":"443","process":"Google Chrome Helper (Aperitif)"},"rule":"Match","chains":["JP","Final"]},
+ {"metadata":{"network":"udp","host":"","destinationIP":"153.61.224.9","destinationPort":"443","process":"Some App"},"rule":"","chains":["DIRECT"]},
+ {"metadata":{"network":"tcp","host":"www.cloudflare.com","destinationPort":"443","process":"Google Chrome Helper (Aperitif)"},"rule":"Match","chains":["JP","Final"]}]}
+EOF
+OUT=$(python3 "$LC" conns "$T18/leak.json" 2>&1); RC=$?
+[ "$RC" = "1" ] && [ "$(printf '%s\n' "$OUT" | grep -c '^NG')" = 3 ] \
+  && ok "这些地址走了机场会识别成漏流，普通 Cloudflare 网站不误报" || ng "新地址的漏流没认全或误报：${OUT}"
 
 echo
 if [ "$FAIL" -eq 0 ]; then

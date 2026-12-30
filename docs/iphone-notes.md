@@ -55,7 +55,8 @@
 
 > `LOCAL-SERVERS` 就是「本地节点」那个组，静态节点在里面。
 > 两条 keyword 已覆盖 claude.ai / claude.com / claudeusercontent.com / anthropic.com 全套，不必再加 DOMAIN-SUFFIX。
-> 可选兜底：`IP-CIDR` `160.79.104.0/23` → LOCAL-SERVERS（Anthropic 自有段，DNS 被污染时用）。
+> 可选兜底：`IP-CIDR` `160.79.104.0/23` 和 `153.61.224.0/22` → LOCAL-SERVERS（Anthropic 自有段，DNS 被污染时用）。
+> 可选：`DOMAIN-SUFFIX` `hcaptcha.com` 和 `challenges.cloudflare.com` → LOCAL-SERVERS。这是登录 claude.ai 时的人机验证，不加会走机场节点。
 
 ### 用 Claude Duet 的话，再加这几条（2026-12-19）
 

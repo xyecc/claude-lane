@@ -6,12 +6,24 @@
 
 ---
 
-## 未发布
+## v1.2.5 — 2026-12-30（建议每台机器都重新对齐）
+
+**补漏：对照官方域名表和 IP 表，补上模板③缺的地址。** 网页版登录时的人机验证、连接器内容和错误上报原来会走机场节点，和 claude.ai 的静态 IP 对不上。没有证据说明这会导致封号，只是让同一次访问的出口保持一致。
+
+- 新增域名：`hcaptcha.com`、`challenges.cloudflare.com`（人机验证）、`claudemcpcontent.com`（连接器内容）、`browser-intake-us5-datadoghq.com`（错误上报），以及关键词 `claude`；来源 https://code.claude.com/docs/en/network-config
+- 新增 IP 段 `153.61.224.0/22`；来源 https://platform.claude.com/docs/en/api/ip-addresses
+- 每条导流都在第 0 节配了对应的「UDP → REJECT」
+- `lanecheck.py`（`verify.sh` 第 3、5 项）会检查这些地址，缺了或漏了都报红；`selftest.sh` 新增第 18 组，用例 72 → **75**
+- Windows 脚本 `scripts/windows/lane-config.ps1` 的规则这次没改
+
+**已部署的机器**：按 `CLAUDE.md`「已部署的机器：升级对齐」补规则，GUI 激活后跑 `verify.sh --save-baseline`。
+
+同一版里还有：
+
 
 - `verify.sh` 新增 `--redact`：体检报告里的公网 IP 换成 `<PUBLIC_IP_n>` 再输出，方便发给别人或贴进对话。比较和基线仍用原值，退出码不变
 - 新增 `scripts/redact_ip.py`，可以单独给日志打码：`python3 -I -S scripts/redact_ip.py --text < example.log`。只认公网 IP，发出去之前仍要自己检查账号密码
 - README 去掉「账号零异常封禁」的说法：这套方案只管网络出口，没办法保证账号百分之百不被封
-- 网络模板未变，已部署的机器不用动
 
 ## v1.2.4 — 2026-12-19（装了 Claude Duet 的机器需要对齐）
 

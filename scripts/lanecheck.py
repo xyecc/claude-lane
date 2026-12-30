@@ -30,11 +30,13 @@ KNOWN_CHROME = ["Google Chrome", "Google Chrome Helper", "Google Chrome Helper (
 CC_PATH = re.compile(r"/\.local/share/claude/versions/[^/]+$")
 # Claude Duet 的主程序叫 Aibo、Helper 叫 AiboXxx，名字里没有 Claude，也只能按安装路径认
 DUET_PATH = re.compile(r"/Applications/Claude Duet\.app/")
-CLAUDE_DOMAINS = ("anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com")
+CLAUDE_DOMAINS = ("anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com", "claudemcpcontent.com")
+# 官方域名表里另外要求的：登录时的人机验证、错误上报（v1.2.5）
+EXTRA_DOMAINS = ("hcaptcha.com", "challenges.cloudflare.com", "browser-intake-us5-datadoghq.com")
 TELEMETRY_HOST = "http-intake.logs.us5.datadoghq.com"
-ANTHROPIC_CIDR = "160.79.104.0/23"
+ANTHROPIC_CIDRS = ("160.79.104.0/23", "153.61.224.0/22")
 # 发往这些地址的 UDP 必须按目的地拒绝（模板③第 0 节）：Claude 专线不支持 UDP，不拒就会直连国内 IP
-DEST_UDP = CLAUDE_DOMAINS + (ANTHROPIC_CIDR,)
+DEST_UDP = CLAUDE_DOMAINS + EXTRA_DOMAINS + ANTHROPIC_CIDRS
 
 ALIASES = {
     "processname": "PROCESS-NAME", "processnameregex": "PROCESS-NAME-REGEX",
@@ -306,6 +308,11 @@ def check_rules(rules, procs):
         say("OK", "遥测域名规则存在")
     else:
         say("NG", "缺遥测域名规则（DOMAIN-SUFFIX,%s,Claude）——进程规则抓不到它，见排障手册第 9 条" % TELEMETRY_HOST)
+    lack = [d for d in ("claudemcpcontent.com",) + EXTRA_DOMAINS if not has_domain(d)]
+    if lack:
+        say("NG", "这些 Claude 要用的域名没走 Claude 组（会从机场节点出去）: %s —— 用模板③第 4、4b 节" % lack)
+    else:
+        say("OK", "人机验证、连接器、错误上报的域名规则存在")
 
     # ④ 真实在跑的 Claude 进程：必须被进程规则导进 Claude 组，且 UDP 被拒
     claude = [(n, p) for n, p in procs if is_claude_proc(n, p)]
@@ -330,11 +337,11 @@ def check_rules(rules, procs):
 def is_claude_host(host):
     h = (host or "").lower().rstrip(".")
     try:   # 只有 IP、没有域名的连接（浏览器自己解析了 DNS 时会这样）按 Anthropic IP 段认
-        in_cidr = ipaddress.ip_address(h) in ipaddress.ip_network(ANTHROPIC_CIDR)
+        in_cidr = any(ipaddress.ip_address(h) in ipaddress.ip_network(n) for n in ANTHROPIC_CIDRS)
     except ValueError:
         in_cidr = False
-    return (any(h == d or h.endswith("." + d) for d in CLAUDE_DOMAINS)
-            or "anthropic" in h or h == TELEMETRY_HOST or in_cidr)
+    return (any(h == d or h.endswith("." + d) for d in CLAUDE_DOMAINS + EXTRA_DOMAINS)
+            or "anthropic" in h or "claude" in h or h == TELEMETRY_HOST or in_cidr)
 
 
 def check_conns(data):
