@@ -33,6 +33,10 @@ class Redact(unittest.TestCase):
              "2026-12-21 12:24:34 999.1.2.3 2.1.353 \x1b[32mOK\x1b[0m")
         self.assertEqual(Redactor().text(s), s)
 
+    def test_leaves_css_pseudo_elements(self):
+        s = "a::before { } p::after { } li::backdrop std::deque"
+        self.assertEqual(Redactor().text(s), s)
+
     def test_pipe(self):
         proc = self.run_script("--text", text="当前 IP：" + V4 + "\n" + V4)
         self.assertEqual(proc.returncode, 0, proc.stderr)
