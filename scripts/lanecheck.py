@@ -36,8 +36,8 @@ CC_PATH = re.compile(r"/\.local/share/claude/versions/")
 DUET_PATH = re.compile(r"/Applications/Claude Duet\.app/")
 
 CLAUDE_DOMAINS = ("anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com", "claudemcpcontent.com")
-# 官方域名表里另外要求的：登录时的人机验证、错误上报（v1.2.5）
-EXTRA_DOMAINS = ("hcaptcha.com", "challenges.cloudflare.com", "browser-intake-us5-datadoghq.com")
+# 官方域名表里另外要求的：登录时的人机验证、错误上报（v1.2.5），以及订阅身份验证 Persona（v1.2.7）
+EXTRA_DOMAINS = ("hcaptcha.com", "challenges.cloudflare.com", "withpersona.com", "browser-intake-us5-datadoghq.com")
 TELEMETRY_HOST = "http-intake.logs.us5.datadoghq.com"
 ANTHROPIC_CIDRS = ("160.79.104.0/23", "153.61.224.0/22")
 REQUIRED_KEYWORDS = ("anthropic", "claude")

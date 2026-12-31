@@ -270,6 +270,7 @@ cat > "$T10/paren.json" <<'EOF'
  {"type":"AND","payload":"((DomainSuffix,claudemcpcontent.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,hcaptcha.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,challenges.cloudflare.com) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((DomainSuffix,withpersona.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,http-intake.logs.us5.datadoghq.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,browser-intake-us5-datadoghq.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((IPCIDR,153.61.224.0/22) && (Network,udp))","proxy":"REJECT"},
@@ -285,6 +286,7 @@ cat > "$T10/paren.json" <<'EOF'
  {"type":"DomainKeyword","payload":"claude","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"hcaptcha.com","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"challenges.cloudflare.com","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"withpersona.com","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"browser-intake-us5-datadoghq.com","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"http-intake.logs.us5.datadoghq.com","proxy":"Claude"},
  {"type":"IPCIDR","payload":"160.79.104.0/23","proxy":"Claude"},
@@ -460,11 +462,11 @@ T18="$SANDBOX/t18"; mkdir -p "$T18"
 OUT=$(python3 "$LC" rules "$HERE/../templates/3-rules.yaml" --ps /dev/null 2>&1); RC=$?
 [ "$RC" = "0" ] && printf '%s' "$OUT" | grep -q '^OK 人机验证' && ok "模板③带齐官方要求的域名" || ng "模板③缺官方要求的域名：${OUT}"
 # 拿掉新增的几条 = v1.2.4 的规则，必须报红并点名缺哪个
-grep -vE 'hcaptcha|challenges\.cloudflare|claudemcpcontent|browser-intake|153\.61|KEYWORD,claude' "$HERE/../templates/3-rules.yaml" > "$T18/v124.yaml"
+grep -vE 'hcaptcha|challenges\.cloudflare|withpersona|claudemcpcontent|browser-intake|153\.61|KEYWORD,claude' "$HERE/../templates/3-rules.yaml" > "$T18/v124.yaml"
 OUT=$(python3 "$LC" rules "$T18/v124.yaml" --ps /dev/null 2>&1); RC=$?
-MISS=0; for d in hcaptcha.com challenges.cloudflare.com claudemcpcontent.com browser-intake-us5-datadoghq.com 153.61.224.0/22; do
+MISS=0; for d in hcaptcha.com challenges.cloudflare.com withpersona.com claudemcpcontent.com browser-intake-us5-datadoghq.com 153.61.224.0/22; do
   printf '%s' "$OUT" | grep -q "^NG.*$d" || MISS=$((MISS+1)); done
-[ "$RC" = "1" ] && [ "$MISS" = 0 ] && ok "v1.2.4 的旧规则会报红，五个地址都点到名" || ng "旧规则缺的地址有 ${MISS} 个没报出来：${OUT}"
+[ "$RC" = "1" ] && [ "$MISS" = 0 ] && ok "v1.2.4 的旧规则会报红，六个地址都点到名" || ng "旧规则缺的地址有 ${MISS} 个没报出来：${OUT}"
 cat > "$T18/leak.json" <<'EOF'
 {"connections":[
  {"metadata":{"network":"tcp","host":"newassets.hcaptcha.com","destinationPort":"443","process":"Google Chrome Helper (Aperitif)"},"rule":"Match","chains":["JP","Final"]},

@@ -17,7 +17,7 @@
 
 - 进程名：`Claude`、`Claude Helper`（及 GPU/Renderer/Plugin 变体）、`claude.exe`（Claude Code）
 - 域名后缀：`anthropic.com`、`claude.com`、`claude.ai`、`claudeusercontent.com`、`claudemcpcontent.com`；域名关键词 `anthropic`、`claude`
-- 登录时的人机验证、遥测和错误上报：`hcaptcha.com`、`challenges.cloudflare.com`、`http-intake.logs.us5.datadoghq.com`、`browser-intake-us5-datadoghq.com`
+- 登录时的人机验证、身份验证（Persona）、遥测和错误上报：`hcaptcha.com`、`challenges.cloudflare.com`、`withpersona.com`、`http-intake.logs.us5.datadoghq.com`、`browser-intake-us5-datadoghq.com`
 - IP 段兜底：`160.79.104.0/23`、`153.61.224.0/22`（Anthropic 自有段，no-resolve）
 
 **③ UDP 拦截。** 链式出口不支持 UDP，所以**发往 Claude 的 UDP 必须 REJECT**（浏览器会用 QUIC 绕过域名识别漏出去；拒掉后无感回落 TCP）。首选**按目的地**：Claude 域名族和 Anthropic IP 段（`160.79.104.0/23`、`153.61.224.0/22`）各一条「目的地 + UDP → REJECT」，跟程序叫什么无关，需要客户端支持「域名/IP 且 UDP」的组合规则（mihomo 的 AND；iOS 端各客户端是否支持未实测）。进程级拦截（浏览器 UDP/443、Claude 桌面全家 UDP）作为第二道保险。**注意粒度必须限定在 Claude 的目的地或特定进程**——全局禁 UDP/443 会废掉全机 HTTP/3。**进程名要用前缀/正则匹配，别写死**：浏览器会改 Helper 进程名（Chrome 156 的 `Google Chrome Helper (Aperitif)`），Claude Code 原生安装版的进程名是版本号（只能按路径 `~/.local/share/claude/versions/` 匹配），见 `docs/compatibility.md`。另外注意：节点不支持 UDP 时，漏网的 QUIC 在 mihomo 里会**直接 DIRECT**（国内 IP），比漏到默认节点更糟。**客户端若没有进程级规则能力（多数简易 V2ray 客户端、全部 iOS 端），做不到等价效果，②的进程层和本条都会缺失，漏流风险自负。**

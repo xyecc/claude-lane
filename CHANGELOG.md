@@ -6,6 +6,16 @@
 
 ---
 
+## v1.2.7 — 2027-01-01（补漏：订阅身份验证 Persona 域名及 WebRTC STUN 防漏）
+
+**补上 Anthropic 第三方实名身份验证服务 Persona（`withpersona.com`）的专线导流与按目的地 UDP 拒绝。** Persona 的托管认证页、CDN、SDK 以及活体摄像头 WebRTC 信令/STUN（`inquiry.withpersona.com`、`webrtc-stun.withpersona.com` 等）均在 `withpersona.com` 下。此前模板未纳入该域名，导致认证页默认走机场节点且 WebRTC STUN UDP 可能穿透或失败。
+
+- `templates/3-rules.yaml`：第 0 节新增 `AND,((DOMAIN-SUFFIX,withpersona.com),(NETWORK,UDP)),REJECT`（迫使活体检测 WebRTC 回落 TCP/443 走静态 IP）；第 4 节新增 `DOMAIN-SUFFIX,withpersona.com,Claude`
+- `templates/4-merge.yaml`：`sniffer.force-domain` 新增 `+.withpersona.com`
+- `scripts/lanecheck.py`：`EXTRA_DOMAINS` 纳入 `withpersona.com`（自动校验首条 UDP 拒绝、首条 TCP 导流与实时连接漏流）
+- `scripts/windows/lane-config.ps1`、`docs/iphone-notes.md`、`docs/porting.md` 同步补上 `withpersona.com`
+- `scripts/selftest.sh`：同步更新 `[10]`/`[18]` 用例夹具与断言（88 项全过）
+
 ## v1.2.6 — 2026-12-31（体检与规则防截胡重要加固，建议每台机器都重新对齐）
 
 **修复 `verify.sh` 端口误报与基线更新死锁，补齐 `lanecheck.py` 首条规则防截胡与最终节点核验。** 2026-12-31 真机复核发现：部分机场节点在 TLS 握手阶段断开 `api.ipify.org`，导致旧版 `verify.sh` 把远端断开误判成「本地代理端口不通」并整段跳过第 4 项出口双验；同时 `lanecheck.py` 只看规则列表里存不存在部分域名，最前面被插 `DIRECT` 规则或删掉 `claude.ai` 主域名规则都不会报错。

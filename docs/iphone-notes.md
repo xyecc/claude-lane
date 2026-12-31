@@ -55,7 +55,7 @@
 
 > `LOCAL-SERVERS` 就是「本地节点」那个组，静态节点在里面。
 > 两条 keyword 已覆盖 claude.ai / claude.com / claudeusercontent.com / claudemcpcontent.com / anthropic.com 全套，不必再加 DOMAIN-SUFFIX。
-> 建议一并加上：`DOMAIN-SUFFIX` `hcaptcha.com` 和 `challenges.cloudflare.com` → LOCAL-SERVERS（登录 claude.ai 时的人机验证，不加会走机场节点）；可选兜底 `IP-CIDR` `160.79.104.0/23` 和 `153.61.224.0/22` → LOCAL-SERVERS（Anthropic 自有段）。
+> 建议一并加上：`DOMAIN-SUFFIX` `hcaptcha.com`、`challenges.cloudflare.com` 和 `withpersona.com` → LOCAL-SERVERS（登录人机验证与订阅实名认证 Persona，不加会走机场节点）；可选兜底 `IP-CIDR` `160.79.104.0/23` 和 `153.61.224.0/22` → LOCAL-SERVERS（Anthropic 自有段）。
 
 **防 QUIC（UDP）直连必查（所有人都要做，不只是 Duet）：**
 
@@ -71,6 +71,7 @@
    AND,((PROTOCOL,UDP),(DOMAIN-KEYWORD,anthropic)),REJECT-NO-DROP
    AND,((PROTOCOL,UDP),(DOMAIN-SUFFIX,hcaptcha.com)),REJECT-NO-DROP
    AND,((PROTOCOL,UDP),(DOMAIN-SUFFIX,challenges.cloudflare.com)),REJECT-NO-DROP
+   AND,((PROTOCOL,UDP),(DOMAIN-SUFFIX,withpersona.com)),REJECT-NO-DROP
    AND,((PROTOCOL,UDP),(IP-CIDR,160.79.104.0/23)),REJECT-NO-DROP
    AND,((PROTOCOL,UDP),(IP-CIDR,153.61.224.0/22)),REJECT-NO-DROP
    ```

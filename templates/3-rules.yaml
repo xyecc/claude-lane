@@ -19,6 +19,7 @@ prepend:
   - "AND,((DOMAIN-SUFFIX,claudemcpcontent.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,hcaptcha.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,challenges.cloudflare.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,withpersona.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,http-intake.logs.us5.datadoghq.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-KEYWORD,anthropic),(NETWORK,UDP)),REJECT"
@@ -91,6 +92,9 @@ prepend:
   #    别的网站用到这两家验证时也会走静态 IP，流量很小；只写这两个主机名，不要写 cloudflare.com
   - "DOMAIN-SUFFIX,hcaptcha.com,Claude"
   - "DOMAIN-SUFFIX,challenges.cloudflare.com,Claude"
+  #    Anthropic 的 Persona 实名身份验证（KYC）与活体摄像头 WebRTC 信令/STUN（v1.2.7）。
+  #    official allowlist 全在 withpersona.com 下；不加会走机场节点并可能导致 WebRTC STUN 泄露。
+  - "DOMAIN-SUFFIX,withpersona.com,Claude"
 
   # ── 4b. Claude Code 的遥测域名（⚠️ 别省，2026-07-25 实测这条不加就在漏）
   # 为什么必须靠域名而不是进程规则：实测发现 mihomo 对这条连接**识别不出进程**

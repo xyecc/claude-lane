@@ -159,6 +159,7 @@ prepend:
   - "AND,((DOMAIN-SUFFIX,claudemcpcontent.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,hcaptcha.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,challenges.cloudflare.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,withpersona.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,http-intake.logs.us5.datadoghq.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-KEYWORD,anthropic),(NETWORK,UDP)),REJECT"
@@ -180,6 +181,7 @@ prepend:
   - "DOMAIN-KEYWORD,claude,Claude"
   - "DOMAIN-SUFFIX,hcaptcha.com,Claude"
   - "DOMAIN-SUFFIX,challenges.cloudflare.com,Claude"
+  - "DOMAIN-SUFFIX,withpersona.com,Claude"
   - "DOMAIN-SUFFIX,http-intake.logs.us5.datadoghq.com,Claude"
   - "DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com,Claude"
   - "IP-CIDR,160.79.104.0/23,Claude,no-resolve"
@@ -210,6 +212,7 @@ sniffer:
     - "+.claude.ai"
     - "+.claudeusercontent.com"
     - "+.claudemcpcontent.com"
+    - "+.withpersona.com"
 '@
 $out = @{ proxies = $proxies; groups = $groups; rules = $rules; merge = $merge }
 foreach ($k in $F.Keys) { [IO.File]::WriteAllText($F[$k], (($out[$k] -replace "`r`n", "`n").TrimEnd("`n") + "`n"), $utf8) }
