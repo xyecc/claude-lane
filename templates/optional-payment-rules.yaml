@@ -1,6 +1,8 @@
 # 可选模板：让订阅付款也走静态 IP（**默认不启用**）
 #
-# 想用的话，把下面 5 条追加到 rules 增强文件的 prepend 列表里（放在模板③的规则之后即可）。
+# 想用的话，把下面两组规则分别加进 rules 增强文件的 prepend 列表里：
+#   · 前 5 条（UDP → REJECT）放进模板③第 0 节末尾（必须在所有指向 Claude 的规则之前，防 QUIC 跳过静态节点直连）；
+#   · 后 5 条（导流 → Claude）放在模板③第 5 节之后。
 #
 # ⚠️ 先看清楚这三件事，多数人其实用不上：
 #
@@ -14,6 +16,14 @@
 #      加完记得重新激活订阅并跑 verify.sh。
 
 prepend:
+  # ── 放进第 0 节（所有 Claude 导流规则之前）：拒绝付款域名的 UDP，强制回落 TCP 走专线
+  - "AND,((DOMAIN-SUFFIX,stripe.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,stripecdn.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,stripe.network),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,pay.google.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,payments.google.com),(NETWORK,UDP)),REJECT"
+
+  # ── 放在第 5 节之后：付款流量导进 Claude 组
   - "DOMAIN-SUFFIX,stripe.com,Claude"
   - "DOMAIN-SUFFIX,stripecdn.com,Claude"
   - "DOMAIN-SUFFIX,stripe.network,Claude"

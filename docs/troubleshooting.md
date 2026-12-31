@@ -214,6 +214,31 @@ v1.2.1 的 `verify.sh` 写死了老路径，于是前三项崩溃。第 5 项「
 
 激活后跑 `verify.sh`，第 3 项应该列出 `2.1.316` 这类版本号进程且全绿。
 
+## 15. `verify.sh` 误报「本地代理端口不通」、换静态 IP 后基线更新不了，以及偶发地区提示怎么当场留证（2026-12-31 真实案例）
+
+**症状 A**：Clash 明明能正常上网，v1.2.5 及以前的 `verify.sh` 第 4 项却报 `本地代理端口不通（http://127.0.0.1:7897），跳过出口双验`。
+
+**原因 A**：部分 IEPL 机场节点在 TLS 握手阶段会断开 `api.ipify.org`（`curl rc=35`）。旧脚本拿 `api.ipify.org` 单点判断本地代理端口死活，把远端 TLS 断开误判成本地端口没监听，直接跳过了整段双验。v1.2.6 起已将普通流量探测改为主用 `www.cloudflare.com/cdn-cgi/trace`（带多级回退），分阶段报告「端口拒绝 / CONNECT / TLS / HTTP / IP 校验」，并同时独立测试代理端口与 TUN 直出；即使普通探测全部失败，也会照常核验 Claude 出口。
+
+**症状 B**：换了新的美国静态 IP（或在 `Claude` 组里切到了第二个静态节点 `US-Static-2`），跑 `bash scripts/verify.sh --save-baseline` 想更新基线，旧脚本却报「出口变了」并拒绝写入新基线。
+
+**原因 B**：v1.2.5 及以前在发现当前出口与旧基线不同时会先把 `FAIL` 加 1，末尾又要求 `FAIL == 0` 才写基线，形成死锁；且顶部节点服务器地址永远只取配置里第一个 `US-Static`。v1.2.6 起已改为按 `Claude` 组实际选中的最终节点读取配置，并在 `--save-baseline` 下只要新出口满足「合法公网 IP + 国家 US + 与普通流量出口分离 + 其余五项全绿」即可平滑更新基线（不满足时仍拒绝覆盖旧基线）。
+
+**症状 C**：体检六项全绿，但用着偶尔还是遇到地区提示或验证页，事后再查连接已经断了。
+
+**处理 C（按出错请求当场脱敏归因）**：在复现地区提示或异常页面的**当场**（保持浏览器标签页或客户端开着），立刻跑：
+
+```bash
+bash scripts/verify.sh --snapshot
+```
+
+它会只保留脱敏字段（公网 IP 自动替换为 `<PUBLIC_IP_n>`，不读任何 Cookie / 账号密码），一次性抓取：
+1. 当前时间戳；
+2. 经 TUN 直出与本地混合端口访问 `claude.ai` 首页及各 `trace` 端点的 HTTP 状态码、`Location` 地区跳转头、`cf-mitigated` 质询头与出口归属；
+3. 同一时刻内核里所有浏览器 / Claude / UDP 活动连接的目标主机、进程名、实际命中规则与完整策略链。
+
+再配合浏览器开发者工具（Network 面板里出错那条请求的 URL、Initiator 发起页面、Status 与跳转地址），就能按真实出错请求准确定位，不必盲目换 IP 或大改全局 DNS。
+
 ---
 
 ## 快速自检命令备忘
@@ -221,11 +246,13 @@ v1.2.1 的 `verify.sh` 写死了老路径，于是前三项崩溃。第 5 项「
 ```bash
 # 环境探测（版本、socket、兼容性提示）
 bash scripts/probe.sh
-# 六项全套
+# 六项全套（发给别人看时加 --redact）
 bash scripts/verify.sh
+# 出错当场脱敏归因快照（时间 + HTTP/跳转/质询头 + 实时连接进程与策略链）
+bash scripts/verify.sh --snapshot
 SOCK=$(bash scripts/probe.sh --sock)
 # 此刻的连接有没有漏（开着 claude.ai / Claude 桌面版跑）；每条连接实际命中的规则在 rule 字段
 curl -s --unix-socket "$SOCK" http://localhost/connections | python3 scripts/lanecheck.py conns -
-# 策略组当前指向
-curl -sS --unix-socket "$SOCK" http://localhost/proxies | python3 -m json.tool | grep -A2 '"Claude"'
+# 策略组与最终底层节点链路检查
+curl -sS --unix-socket "$SOCK" http://localhost/proxies | python3 scripts/lanecheck.py proxies -
 ```

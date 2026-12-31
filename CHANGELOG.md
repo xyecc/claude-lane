@@ -6,6 +6,29 @@
 
 ---
 
+## v1.2.6 — 2026-12-31（体检与规则防截胡重要加固，建议每台机器都重新对齐）
+
+**修复 `verify.sh` 端口误报与基线更新死锁，补齐 `lanecheck.py` 首条规则防截胡与最终节点核验。** 2026-12-31 真机复核发现：部分机场节点在 TLS 握手阶段断开 `api.ipify.org`，导致旧版 `verify.sh` 把远端断开误判成「本地代理端口不通」并整段跳过第 4 项出口双验；同时 `lanecheck.py` 只看规则列表里存不存在部分域名，最前面被插 `DIRECT` 规则或删掉 `claude.ai` 主域名规则都不会报错。
+
+- **重写 `verify.sh` 第 4 项（出口双验）与节点识别**：
+  - 分阶段诊断并区分「本地端口连接被拒 (`rc=7`) / 代理 `CONNECT` / 远端 `TLS` 握手中断 (`rc=35`) / 超时 / HTTP 状态码 / 非法出口 IP」；
+  - 普通流量出口探测改为主用 `www.cloudflare.com/cdn-cgi/trace`（依次回退 `1.1.1.1/cdn-cgi/trace` → `api.ipify.org`），即使普通探测全部失败也继续核验 Claude 出口，不再跳过双验；重试成功后保留前序异常原因；
+  - 同时独立核验**本地混合端口（`--proxy`）**与 **TUN 直出（`--noproxy '*'`）**两条路径；
+  - 顶部静态节点与服务器地址改为按 `Claude` 组**当前实际选中的最终节点**读取（修掉多静态节点时永远显示第一个备用 `US-Static` 的 bug）；
+  - 修复更换静态 IP 后的**基线更新死锁**：带 `--save-baseline` 时，只要新出口满足「合法外网 IP + 国家 US + 与普通流量分离 + 其余检查全绿」即可平滑更新基线；不满足时仍失败关闭、保护原基线不被覆盖。
+- **加固 `lanecheck.py` 规则与最终节点检查（第 2、3 项）**：
+  - 从「只查部分规则是否存在」升级为模拟**首条实际命中的 UDP / TCP 规则**：最前面被插入 `DIRECT` / 其他组规则截胡、或误删 `anthropic.com` / `claude.ai` / `claudeusercontent.com` / 关键词 / IP 段规则均会明确报红；
+  - 新增策略组到**最终底层出口节点**的链路追查（`lanecheck.py proxies`）：核验 `Claude` 最终落点是否为 `socks5` + `udp: false`、前置 `US-Chain`（支持 `Selector` / `Fallback` / `URLTest`）未落到 `DIRECT` 或静态自环、其他策略组（含嵌套组）未间接落到静态节点；
+  - 模板③第 0 节补齐 `http-intake.logs.us5.datadoghq.com` 的按目的地 UDP 拒绝；`templates/optional-payment-rules.yaml` 补齐 5 个支付域名的按目的地 UDP 拒绝（启用支付规则但缺 UDP 拒绝时会报红；额外将非 Claude 域名导进 `Claude` 组时会黄色提醒）；
+  - 模板④ `sniffer.force-domain` 同步补上 `+.claudemcpcontent.com`。
+- **新增出错当场脱敏归因快照（`bash scripts/verify.sh --snapshot`）**：
+  - 一次性抓取时间戳、TUN/代理端口的 HTTP 状态码、`Location` 地区跳转、`cf-mitigated` 质询头，以及同一时刻内核活动连接的进程、目标主机、命中规则与策略链，公网 IP 自动打码，方便按真实出错请求归因（详见排障手册第 15 条）。
+- **多端与兼容性同步**：
+  - `probe.sh` 与 `docs/compatibility.md` 更新 Claude Code `2.1.358` `.app` 包结构（进程名为 `claude`，mihomo `ProcessName` 忽略大小写匹配，不再误报成「版本号 claude」）及 Chrome 159 实测记录；
+  - `docs/iphone-notes.md` 将通用按目的地 UDP 拒绝与 `udp-policy-not-supported-behaviour = REJECT` 提至主规则段，验收对照地址改用 Cloudflare `trace`；
+  - Windows `lane-config.ps1` / `lane-verify.ps1` 同步最新规则与 Cloudflare `trace` 多源回退，并给普通出口 IP 打码；
+  - `selftest.sh` 新增第 19 组（13 项），烟雾测试用例 75 → **88** 项全过。
+
 ## v1.2.5 — 2026-12-30（建议每台机器都重新对齐）
 
 **补漏：对照官方域名表和 IP 表，补上模板③缺的地址。** 网页版登录时的人机验证、连接器内容和错误上报原来会走机场节点，和 claude.ai 的静态 IP 对不上。没有证据说明这会导致封号，只是让同一次访问的出口保持一致。

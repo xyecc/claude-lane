@@ -10,6 +10,8 @@ prepend:
       - "🇺🇸 US-Static"
 
   # 连 静态 IP 的前置链路：放订阅里实际的美国节点名（延迟低的放前面）
+  # 可选：若单个机场美国节点偶发抖动，可把 type 改成 fallback（补上 url: "https://www.gstatic.com/generate_204" 和 interval: 300）。
+  # 注意：前置 fallback 只改善第一跳机场节点故障，不能保证第二跳静态 IP 本身和最终出口可用。
   - name: "US-Chain"
     type: select
     proxies:

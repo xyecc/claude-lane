@@ -35,14 +35,25 @@ Test-Item ($gen -match '(?m)^sniffer:') '生成配置里有 sniffer'
 $px  = [IO.File]::ReadAllText((Join-Path $PROF "$((Get-Current).opt['proxies']).yaml"), $utf8)
 $srv = ([regex]'(?m)^\s+server:\s*(\S+)').Match($px).Groups[1].Value
 try { $staticIPs = @([Net.Dns]::GetHostAddresses($srv) | ForEach-Object { $_.IPAddressToString }) } catch { $staticIPs = @($srv) }
-$cl = $null; $ap = $null
+$cl = $null; $ap = $null; $normSrc = $null
 try { $t = (Invoke-WebRequest https://claude.ai/cdn-cgi/trace -UseBasicParsing -TimeoutSec 20).Content; $cl = ([regex]'(?m)^ip=(\S+)').Match($t).Groups[1].Value }
 catch { Write-Host "  claude.ai 请求失败: $($_.Exception.Message)" }
-try { $ap = (Invoke-WebRequest https://api.ipify.org -UseBasicParsing -TimeoutSec 20).Content.Trim() }
-catch { Write-Host "  ipify 请求失败: $($_.Exception.Message)" }
+foreach ($cand in @(
+  @{ name = 'cloudflare.com'; url = 'https://www.cloudflare.com/cdn-cgi/trace'; trace = $true },
+  @{ name = '1.1.1.1';        url = 'https://1.1.1.1/cdn-cgi/trace';        trace = $true },
+  @{ name = 'api.ipify.org';  url = 'https://api.ipify.org';                 trace = $false }
+)) {
+  try {
+    $raw = (Invoke-WebRequest $cand.url -UseBasicParsing -TimeoutSec 15).Content
+    $candIp = if ($cand.trace) { ([regex]'(?m)^ip=(\S+)').Match($raw).Groups[1].Value } else { $raw.Trim() }
+    if ($candIp) { $ap = $candIp; $normSrc = $cand.name; break }
+  } catch {
+    Write-Host "  普通出口探测 ($($cand.name)) 失败: $($_.Exception.Message)"
+  }
+}
 Test-Item ($cl -and ($staticIPs -contains $cl)) 'claude.ai 出口 = 静态 IP'
-Test-Item ($ap -and -not ($staticIPs -contains $ap)) '其他网站出口 ≠ 静态 IP（没有全局误走静态）'
-Write-Host ("  静态 IP: {0}   claude.ai 看到: {1}   其他网站看到: {2}" -f (Mask $staticIPs[0]), (Mask $cl), $ap)
+Test-Item ($ap -and -not ($staticIPs -contains $ap)) "其他网站出口 ≠ 静态 IP（经 $normSrc，没有全局误走静态）"
+Write-Host ("  静态 IP: {0}   claude.ai 看到: {1}   其他网站看到: {2}" -f (Mask $staticIPs[0]), (Mask $cl), (Mask $ap))
 if ($cl) {
   try {
     $geo = (Invoke-WebRequest "https://ipinfo.io/$cl/json" -UseBasicParsing -TimeoutSec 15).Content | ConvertFrom-Json

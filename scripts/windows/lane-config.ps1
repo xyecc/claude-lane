@@ -148,10 +148,23 @@ delete: []
 $groups = "# claude-lane managed (Windows)`nprepend:`n  - name: `"Claude`"`n    type: select`n    proxies:`n      - `"🇺🇸 US-Static`"`n`n" +
   "  - name: `"US-Chain`"`n    type: select`n    proxies:`n" +
   (($ordered | ForEach-Object { "      - $(Quote-Double $_)" }) -join "`n") + "`n`nappend: []`n`ndelete: []`n"
-# 规则 = templates/3-rules.yaml 的 Windows 版（进程名换成 .exe）。顺序敏感：QUIC 拦截在最前
+# 规则 = templates/3-rules.yaml 的 Windows 版（进程名换成 .exe）。顺序敏感：按目的地与进程的 UDP 拦截必须在最前
 $rules = @'
 # claude-lane managed (Windows)
 prepend:
+  - "AND,((DOMAIN-SUFFIX,anthropic.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,claude.ai),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,claude.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,claudeusercontent.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,claudemcpcontent.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,hcaptcha.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,challenges.cloudflare.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,http-intake.logs.us5.datadoghq.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-KEYWORD,anthropic),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-KEYWORD,claude),(NETWORK,UDP)),REJECT"
+  - "AND,((IP-CIDR,160.79.104.0/23,no-resolve),(NETWORK,UDP)),REJECT"
+  - "AND,((IP-CIDR,153.61.224.0/22,no-resolve),(NETWORK,UDP)),REJECT"
   - "AND,((PROCESS-NAME,chrome.exe),(NETWORK,UDP),(DST-PORT,443)),REJECT"
   - "AND,((PROCESS-NAME,msedge.exe),(NETWORK,UDP),(DST-PORT,443)),REJECT"
   - "AND,((PROCESS-NAME,Claude.exe),(NETWORK,UDP)),REJECT"
@@ -162,9 +175,15 @@ prepend:
   - "DOMAIN-SUFFIX,claude.com,Claude"
   - "DOMAIN-SUFFIX,claude.ai,Claude"
   - "DOMAIN-SUFFIX,claudeusercontent.com,Claude"
+  - "DOMAIN-SUFFIX,claudemcpcontent.com,Claude"
   - "DOMAIN-KEYWORD,anthropic,Claude"
+  - "DOMAIN-KEYWORD,claude,Claude"
+  - "DOMAIN-SUFFIX,hcaptcha.com,Claude"
+  - "DOMAIN-SUFFIX,challenges.cloudflare.com,Claude"
   - "DOMAIN-SUFFIX,http-intake.logs.us5.datadoghq.com,Claude"
+  - "DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com,Claude"
   - "IP-CIDR,160.79.104.0/23,Claude,no-resolve"
+  - "IP-CIDR,153.61.224.0/22,Claude,no-resolve"
 
 append: []
 
@@ -190,6 +209,7 @@ sniffer:
     - "+.claude.com"
     - "+.claude.ai"
     - "+.claudeusercontent.com"
+    - "+.claudemcpcontent.com"
 '@
 $out = @{ proxies = $proxies; groups = $groups; rules = $rules; merge = $merge }
 foreach ($k in $F.Keys) { [IO.File]::WriteAllText($F[$k], (($out[$k] -replace "`r`n", "`n").TrimEnd("`n") + "`n"), $utf8) }

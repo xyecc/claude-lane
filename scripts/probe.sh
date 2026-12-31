@@ -35,7 +35,11 @@ lane_sock_candidates() {
 lane_find_sock() {
   local s
   while IFS= read -r s; do
-    [ -n "$s" ] && [ -S "$s" ] || continue
+    [ -n "$s" ] || continue
+    if [ ! -S "$s" ]; then
+      # 仅在显式指定 CLAUDE_LANE_SOCK 测试钩子时允许用普通文件模拟 socket（沙箱离线测试用）
+      { [ -n "${CLAUDE_LANE_SOCK:-}" ] && [ -f "$s" ]; } || continue
+    fi
     if curl -s --max-time 3 --unix-socket "$s" http://localhost/version >/dev/null 2>&1; then
       printf '%s\n' "$s"; return 0
     fi
@@ -121,7 +125,11 @@ if [ -n "$CHROME_INSTALLED" ] && [ -n "$CHROME_OLD" ]; then
   warn "Chrome 已下载新版 ${CHROME_INSTALLED}，但还有进程在跑旧版 ${CHROME_OLD}：重启后进程名可能变，重启 Chrome 后再跑一次 verify.sh"
 fi
 case "$CC_REAL" in
+  */.local/share/claude/versions/bundles/*.app/Contents/MacOS/*)
+    ok "Claude Code 是原生安装版（.app 包结构）：mihomo 看到的进程名是「${CC_REAL##*/}」，由模板③的 PROCESS-NAME 与 PROCESS-PATH-REGEX 双重覆盖" ;;
   */.local/share/claude/versions/*)
     ok "Claude Code 是原生安装版：mihomo 看到的进程名是版本号「${CC_REAL##*/}」，靠模板③的 PROCESS-PATH-REGEX 覆盖" ;;
+  */node_modules/*)
+    warn "Claude Code 经 npm/node 安装（${CC_REAL}）：mihomo 看到的进程名通常是 node，无法按进程分流，仅靠域名规则覆盖" ;;
 esac
 [ "$N" -eq 0 ] || exit 1

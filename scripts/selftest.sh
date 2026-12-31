@@ -265,21 +265,30 @@ cat > "$T10/paren.json" <<'EOF'
  {"type":"AND","payload":"((DomainSuffix,claude.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,claudeusercontent.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainKeyword,anthropic) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((DomainKeyword,claude) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((IPCIDR,160.79.104.0/23) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,claudemcpcontent.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,hcaptcha.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,challenges.cloudflare.com) && (Network,udp))","proxy":"REJECT"},
+ {"type":"AND","payload":"((DomainSuffix,http-intake.logs.us5.datadoghq.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((DomainSuffix,browser-intake-us5-datadoghq.com) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((IPCIDR,153.61.224.0/22) && (Network,udp))","proxy":"REJECT"},
  {"type":"AND","payload":"((ProcessNameRegex,^Google Chrome) && (Network,udp) && (DstPort,443))","proxy":"REJECT"},
  {"type":"AND","payload":"((ProcessName,Claude Helper (GPU)) && (Network,udp))","proxy":"REJECT"},
  {"type":"ProcessName","payload":"Claude Helper (GPU)","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"anthropic.com","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"claude.ai","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"claude.com","proxy":"Claude"},
+ {"type":"DomainSuffix","payload":"claudeusercontent.com","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"claudemcpcontent.com","proxy":"Claude"},
+ {"type":"DomainKeyword","payload":"anthropic","proxy":"Claude"},
+ {"type":"DomainKeyword","payload":"claude","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"hcaptcha.com","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"challenges.cloudflare.com","proxy":"Claude"},
  {"type":"DomainSuffix","payload":"browser-intake-us5-datadoghq.com","proxy":"Claude"},
- {"type":"DomainSuffix","payload":"http-intake.logs.us5.datadoghq.com","proxy":"Claude"}]}
+ {"type":"DomainSuffix","payload":"http-intake.logs.us5.datadoghq.com","proxy":"Claude"},
+ {"type":"IPCIDR","payload":"160.79.104.0/23","proxy":"Claude"},
+ {"type":"IPCIDR","payload":"153.61.224.0/22","proxy":"Claude"}]}
 EOF
 printf 'Claude Helper (GPU)\t/x/Claude Helper (GPU)\n' > "$T10/ps-gpu.txt"
 OUT=$(python3 "$LC" rules "$T10/paren.json" --ps "$T10/ps-gpu.txt" 2>&1); RC=$?
@@ -467,11 +476,224 @@ OUT=$(python3 "$LC" conns "$T18/leak.json" 2>&1); RC=$?
 [ "$RC" = "1" ] && [ "$(printf '%s\n' "$OUT" | grep -c '^NG')" = 3 ] \
   && ok "这些地址走了机场会识别成漏流，普通 Cloudflare 网站不误报" || ng "新地址的漏流没认全或误报：${OUT}"
 
+echo "[19] v1.2.6 复核加固：防前置规则截胡、主域名缺漏、遥测/支付 UDP 拒绝、最终节点核验、多源普通出口与基线更新"
+T19="$SANDBOX/t19"; mkdir -p "$T19"
+
+# 19a. 最前面插入 DOMAIN-SUFFIX,claude.ai,DIRECT → 必须检出被前置规则抢先截胡（旧版返回 0 问题）
+{
+  printf 'prepend:\n  - "DOMAIN-SUFFIX,claude.ai,DIRECT"\n'
+  grep -v '^prepend:' "$HERE/../templates/3-rules.yaml"
+} > "$T19/hijack.yaml"
+OUT=$(python3 "$LC" rules "$T19/hijack.yaml" --ps /dev/null 2>&1); RC=$?
+[ "$RC" = "1" ] && printf '%s' "$OUT" | grep -q '抢先\|截胡' \
+  && ok "最前面插 DOMAIN-SUFFIX,claude.ai,DIRECT 被识别为截胡（旧版漏报）" || ng "前置 DIRECT 截胡没被抓到：${OUT}"
+
+# 19b. 移除 claude.ai / anthropic.com 和关键词的 TCP 导流规则 → 必须报红（旧版只查 claude.com 漏报）
+grep -vE 'DOMAIN-SUFFIX,(anthropic\.com|claude\.ai),Claude|DOMAIN-KEYWORD,(anthropic|claude),Claude' \
+  "$HERE/../templates/3-rules.yaml" > "$T19/missing-core.yaml"
+OUT=$(python3 "$LC" rules "$T19/missing-core.yaml" --ps /dev/null 2>&1); RC=$?
+[ "$RC" = "1" ] && printf '%s' "$OUT" | grep -q 'anthropic.com' && printf '%s' "$OUT" | grep -q 'claude.ai' \
+  && printf '%s' "$OUT" | grep -q '关键词' \
+  && ok "移除主域名或关键词 TCP 规则会明确报红（旧版漏报）" || ng "移除主域名 TCP 规则没被抓全：${OUT}"
+
+# 19c. 缺少 Datadog 日志域名 http-intake.logs.us5.datadoghq.com 的按目的地 UDP 拒绝 → 必须报红
+grep -v 'AND,((DOMAIN-SUFFIX,http-intake\.logs\.us5\.datadoghq\.com),(NETWORK,UDP)),REJECT' \
+  "$HERE/../templates/3-rules.yaml" > "$T19/no-dd-udp.yaml"
+OUT=$(python3 "$LC" rules "$T19/no-dd-udp.yaml" --ps /dev/null 2>&1); RC=$?
+[ "$RC" = "1" ] && printf '%s' "$OUT" | grep -q '^NG.*http-intake.logs.us5.datadoghq.com' \
+  && ok "Datadog 日志域名缺少按目的地 UDP 拒绝会报红" || ng "Datadog 日志域名缺 UDP 拒绝没报红：${OUT}"
+
+# 19d. 启用了可选支付域名（stripe.com -> Claude）但没配 UDP 拒绝 → 必须报红；配齐 optional-payment-rules 则全绿
+awk '/^append:/{print "  - \"DOMAIN-SUFFIX,stripe.com,Claude\""} {print}' \
+  "$HERE/../templates/3-rules.yaml" > "$T19/pay-noudp.yaml"
+OUT=$(python3 "$LC" rules "$T19/pay-noudp.yaml" --ps /dev/null 2>&1); RC=$?
+[ "$RC" = "1" ] && printf '%s' "$OUT" | grep -q '支付.*UDP.*stripe.com' \
+  && ok "启用支付规则但缺 UDP 拒绝会报红" || ng "支付规则缺 UDP 拒绝没报红：${OUT}"
+
+{
+  printf 'prepend:\n'
+  grep -E '^\s*-\s*"AND,.*REJECT"' "$HERE/../templates/optional-payment-rules.yaml"
+  grep -E '^\s*-\s*"' "$HERE/../templates/3-rules.yaml"
+  grep -E '^\s*-\s*"DOMAIN-SUFFIX,.*,Claude"' "$HERE/../templates/optional-payment-rules.yaml"
+} > "$T19/pay-full.yaml"
+OUT=$(python3 "$LC" rules "$T19/pay-full.yaml" --ps /dev/null 2>&1); RC=$?
+[ "$RC" = "0" ] && printf '%s' "$OUT" | grep -q '^OK 可选支付规则已启用且配齐 UDP 拒绝' \
+  && ok "按 optional-payment-rules 模板配齐支付 UDP 拒绝后通过" || ng "完整支付规则校验失败：${OUT}"
+
+# 19e. 多静态节点取实际选中节点（US-Static-2，含 serde_yaml 顶格列表写法）+ 最终底层节点属性核验
+cat > "$T19/gen.yaml" <<'EOF'
+mixed-port: 7897
+proxies:
+- name: "🇺🇸 US-Static"
+  type: socks5
+  server: 198.51.100.11
+  port: 10001
+  udp: false
+  dialer-proxy: "US-Chain"
+- name: "🇺🇸 US-Static-2"
+  type: socks5
+  server: 203.0.113.22
+  port: 10002
+  udp: false
+  dialer-proxy: "US-Chain"
+proxy-groups:
+- name: Claude
+EOF
+cat > "$T19/proxies-ok.json" <<'EOF'
+{"proxies":{
+  "Claude":{"type":"Selector","now":"🇺🇸 US-Static-2"},
+  "US-Chain":{"type":"Fallback","now":"🇺🇸 美国节点 A"},
+  "OpenAI":{"type":"Selector","now":"Proxies"},
+  "Proxies":{"type":"Selector","now":"🇯🇵 日本节点 1"},
+  "🇺🇸 US-Static":{"type":"Socks5","udp":false},
+  "🇺🇸 US-Static-2":{"type":"Socks5","udp":false},
+  "🇺🇸 美国节点 A":{"type":"Shadowsocks","udp":false},
+  "🇯🇵 日本节点 1":{"type":"Shadowsocks","udp":false}
+}}
+EOF
+ACT=$(python3 "$LC" active-static --proxies "$T19/proxies-ok.json" --config "$T19/gen.yaml")
+[ "$ACT" = "$(printf '🇺🇸 US-Static-2\t203.0.113.22')" ] \
+  && ok "多静态节点时准确读取当前选中的 US-Static-2 服务器地址（不再误取第一个）" || ng "active-static 取错了：${ACT}"
+OUT=$(python3 "$LC" proxies "$T19/proxies-ok.json" --config "$T19/gen.yaml" 2>&1); RC=$?
+[ "$RC" = "0" ] && ok "Claude -> US-Static-2 + US-Chain(Fallback) 最终节点链路核验通过" || ng "正常策略组链路失败：${OUT}"
+
+cat > "$T19/proxies-bad.json" <<'EOF'
+{"proxies":{
+  "Claude":{"type":"Selector","now":"🇺🇸 US-Static-2"},
+  "US-Chain":{"type":"Selector","now":"DIRECT"},
+  "OpenAI":{"type":"Selector","now":"Claude"},
+  "🇺🇸 US-Static-2":{"type":"Socks5","udp":true}
+}}
+EOF
+OUT=$(python3 "$LC" proxies "$T19/proxies-bad.json" --config "$T19/gen.yaml" 2>&1); RC=$?
+[ "$RC" = "1" ] && printf '%s' "$OUT" | grep -q '开启了 UDP' \
+  && printf '%s' "$OUT" | grep -q 'DIRECT' && printf '%s' "$OUT" | grep -q 'OpenAI' \
+  && ok "静态节点误开 UDP、前置落到 DIRECT、其他组嵌套指向 Claude 均能检出" || ng "异常最终节点未全部检出：${OUT}"
+
+# 19f. verify.sh 第 4 项与 --save-baseline 全链路测试（沙箱离线 mock mihomo API + 假 curl/route/scutil）
+CFG19="$SANDBOX/cfg19"; BIN19="$SANDBOX/bin19"; mkdir -p "$CFG19" "$BIN19"
+MOCK_SOCK="$T19/m.sock"; : > "$MOCK_SOCK"
+cp "$T19/gen.yaml" "$CFG19/clash-verge.yaml"
+printf '{"claude_exit_ip": "198.51.100.50", "country": "US", "template_version": "1.2.5"}\n' > "$CFG19/claude-lane-state.json"
+
+# 用模板③转成 /rules JSON 供 mock API 返回
+python3 - "$HERE/../templates/3-rules.yaml" "$T19/rules-api.json" <<'PY'
+import json, os, sys
+sys.path.insert(0, os.path.dirname(sys.argv[1]) + "/../scripts")
+import lanecheck
+rules = []
+for kind, conds, target in lanecheck.load_rules(sys.argv[1]):
+    if kind == "AND":
+        pay = "(" + " && ".join(f"({k},{v.split(',')[0]})" for k, v in conds) + ")"
+    else:
+        pay = conds[0][1].split(",")[0]
+    rules.append({"type": kind, "payload": pay, "proxy": target})
+json.dump({"rules": rules}, open(sys.argv[2], "w"), ensure_ascii=False)
+PY
+
+cat > "$BIN19/route" <<'EOF'
+#!/usr/bin/env bash
+printf '   route to: 160.79.104.10\n  interface: utun1024\n'
+EOF
+cat > "$BIN19/scutil" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat > "$BIN19/ps" <<'EOF'
+#!/usr/bin/env bash
+printf '  101 /Applications/Claude.app/Contents/MacOS/Claude\n'
+EOF
+chmod +x "$BIN19/ps"
+cat > "$BIN19/curl" <<'FAKE'
+#!/usr/bin/env bash
+# 同时模拟 --unix-socket 的 mihomo API 与外网 trace/ipify 请求（无需真实网络或内核权限）
+is_sock=0
+for a in "$@"; do
+  [ "$a" = "--unix-socket" ] && is_sock=1
+done
+if [ "$is_sock" = "1" ]; then
+  case "$*" in
+    *http://localhost/version*)     printf '{"version":"v1.19.35"}' ;;
+    *http://localhost/configs*)     printf '{"mode":"rule","tun":{"enable":true,"device":"utun1024"}}' ;;
+    *http://localhost/proxies*)     cat "$MOCK_API_DIR/proxies-ok.json" ;;
+    *http://localhost/rules*)       cat "$MOCK_API_DIR/rules-api.json" ;;
+    *http://localhost/connections*) printf '{"connections":[{"metadata":{"network":"tcp","host":"claude.ai","destinationPort":"443","process":"Claude"},"rule":"DomainSuffix","chains":["🇺🇸 US-Static-2","Claude"]}]}' ;;
+    *) printf '{}' ;;
+  esac
+  exit 0
+fi
+hdr=""
+prev=""
+for a in "$@"; do
+  [ "$prev" = "-D" ] && hdr="$a"
+  prev="$a"
+done
+case "$*" in
+  *claude.ai/cdn-cgi/trace*)
+    [ -n "$hdr" ] && printf 'HTTP/2 200\r\n\r\n' > "$hdr"
+    printf 'ip=%s\nloc=%s\n' "${MOCK_CLAUDE_IP:-198.51.100.50}" "${MOCK_CLAUDE_LOC:-US}"
+    exit "${MOCK_CLAUDE_RC:-0}" ;;
+  *www.cloudflare.com/cdn-cgi/trace*)
+    if [ "${MOCK_CF_RC:-0}" != "0" ]; then exit "$MOCK_CF_RC"; fi
+    [ -n "$hdr" ] && printf 'HTTP/2 200\r\n\r\n' > "$hdr"
+    printf 'ip=%s\nloc=JP\n' "${MOCK_NORM_IP:-203.0.113.99}"
+    exit 0 ;;
+  *1.1.1.1/cdn-cgi/trace*)
+    exit "${MOCK_ONE_RC:-35}" ;;
+  *api.ipify.org*)
+    exit 35 ;;
+esac
+exit 7
+FAKE
+chmod +x "$BIN19/route" "$BIN19/scutil" "$BIN19/curl"
+
+# 用例 1：api.ipify.org 被重置(rc=35)，但 cloudflare trace 正常 → 不再误报端口不通，六项全绿
+OUT=$(with_timeout 30 env PATH="$BIN19:$PATH" MOCK_API_DIR="$T19" CLAUDE_LANE_CFG="$CFG19" CLAUDE_LANE_SOCK="$MOCK_SOCK" \
+  bash "$HERE/verify.sh" 2>&1 | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
+[ "$RC" = "0" ] && printf '%s' "$OUT" | grep -q '当前静态节点: 🇺🇸 US-Static-2 | 节点服务器: 203.0.113.22' \
+  && printf '%s' "$OUT" | grep -q 'claude.ai 出口（TUN 直出）' \
+  && ok "ipify 失败时改走 Cloudflare trace 六项全绿，且正确显示 US-Static-2 与 TUN 直出结果" \
+  || ng "mock 全绿场景失败（rc=${RC}）：${OUT}"
+
+# 用例 2：所有普通流量探测全失败(rc=35)，仍继续测并报告 claude.ai 出口，不误报端口不通
+OUT=$(with_timeout 30 env PATH="$BIN19:$PATH" MOCK_API_DIR="$T19" MOCK_CF_RC=35 CLAUDE_LANE_CFG="$CFG19" CLAUDE_LANE_SOCK="$MOCK_SOCK" \
+  bash "$HERE/verify.sh" 2>&1 | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
+[ "$RC" != "0" ] && ! printf '%s' "$OUT" | grep -q '本地代理端口不通' \
+  && printf '%s' "$OUT" | grep -q 'claude.ai 出口（端口 7897）= 198.51.100.50 (US) <- 与基线一致' \
+  && ok "普通探测全部 TLS 失败时不误判本地端口故障，且不跳过 Claude 出口校验" \
+  || ng "普通探测全挂时行为不对：${OUT}"
+
+# 用例 3：出口变为非 US（如 JP）时带 --save-baseline → 必须失败且不能覆盖原基线 198.51.100.50
+OUT=$(with_timeout 30 env PATH="$BIN19:$PATH" MOCK_API_DIR="$T19" MOCK_CLAUDE_IP=198.51.100.77 MOCK_CLAUDE_LOC=JP \
+  CLAUDE_LANE_CFG="$CFG19" CLAUDE_LANE_SOCK="$MOCK_SOCK" \
+  bash "$HERE/verify.sh" --save-baseline 2>&1 | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
+SAVED=$(python3 -c "import json; print(json.load(open('$CFG19/claude-lane-state.json'))['claude_exit_ip'])")
+[ "$RC" != "0" ] && [ "$SAVED" = "198.51.100.50" ] \
+  && ok "新出口国家非 US 时 --save-baseline 失败关闭，原基线不被覆盖" \
+  || ng "异常新出口竟然覆盖了基线（rc=${RC}, saved=${SAVED}）"
+
+# 用例 4：换了新的合法 US 静态 IP（198.51.100.88 != 普通出口），带 --save-baseline → 解除死锁，成功更新基线
+OUT=$(with_timeout 30 env PATH="$BIN19:$PATH" MOCK_API_DIR="$T19" MOCK_CLAUDE_IP=198.51.100.88 MOCK_CLAUDE_LOC=US \
+  CLAUDE_LANE_CFG="$CFG19" CLAUDE_LANE_SOCK="$MOCK_SOCK" \
+  bash "$HERE/verify.sh" --save-baseline 2>&1 | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
+SAVED=$(python3 -c "import json; print(json.load(open('$CFG19/claude-lane-state.json'))['claude_exit_ip'])")
+[ "$RC" = "0" ] && [ "$SAVED" = "198.51.100.88" ] \
+  && ok "更换合法 US 静态 IP 后 --save-baseline 能平滑更新基线（旧版死锁已解）" \
+  || ng "--save-baseline 未能更新合法新基线（rc=${RC}, saved=${SAVED}）：${OUT}"
+
+# 19g. probe.sh 对 Claude Code 2.1.358 .app 包结构不再把二进制名 claude 误称为"版本号"
+APP_BIN="$T19/.local/share/claude/versions/bundles/2.1.358@abc/claude.app/Contents/MacOS"
+mkdir -p "$APP_BIN" "$T19/bin"
+printf '#!/bin/sh\n' > "$APP_BIN/claude"; chmod +x "$APP_BIN/claude"
+ln -s "$APP_BIN/claude" "$T19/bin/claude"
+OUT=$(PATH="$T19/bin:$PATH" CLAUDE_LANE_SOCK="$SANDBOX/nope.sock" bash "$HERE/probe.sh" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+printf '%s' "$OUT" | grep -q '\.app 包结构.*进程名是「claude」' && ! printf '%s' "$OUT" | grep -q '版本号「claude」' \
+  && ok "probe.sh 正确识别 Claude Code 2.1.358 .app 包结构与进程名" || ng "probe.sh 对 .app 包结构提示有误：${OUT}"
+
 echo
 if [ "$FAIL" -eq 0 ]; then
   printf '\033[32m== 全部 %s 项通过 ==\033[0m\n' "$PASS"
 else
   printf '\033[31m== %s 项通过，%s 项失败 ==\033[0m\n' "$PASS" "$FAIL"
 fi
-echo "（verify.sh 依赖真实网络和 Clash 内核，不在本烟雾测试范围内）"
 exit "$FAIL"

@@ -19,6 +19,7 @@ prepend:
   - "AND,((DOMAIN-SUFFIX,claudemcpcontent.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,hcaptcha.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,challenges.cloudflare.com),(NETWORK,UDP)),REJECT"
+  - "AND,((DOMAIN-SUFFIX,http-intake.logs.us5.datadoghq.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-KEYWORD,anthropic),(NETWORK,UDP)),REJECT"
   - "AND,((DOMAIN-KEYWORD,claude),(NETWORK,UDP)),REJECT"

@@ -49,6 +49,7 @@
 | 2026-07 时的版本 | `Google Chrome Helper` | 2026-07 部署实测（当时 `/connections` 里就是这个名字） |
 | **156.0.8078.49** | **`Google Chrome Helper (Aperitif)`**（另有 `(Aperitif Renderer)` / `(Aperitif GPU)` / `(Aperitif Alerts)`） | 2026-11-02 实测 |
 | 156.0.8078.80 | 同上，仍是 `(Aperitif)` 系列 | 2026-11-05 重启 Chrome 后实测 |
+| 159.0.8154.113 | 同上，仍是 `(Aperitif)` / `(Aperitif Renderer)` 系列 | 2026-12-31 实测 |
 
 **不能按版本号预测。** Chrome 156 的安装包里两套 Helper 都有：日常使用的 Chrome 实例走 `(Aperitif)` 系列；同一台机器上被自动化工具单独拉起的另一个实例（156.0.8078.74）走的是普通 `Google Chrome Helper`。这更像灰度实验，而不是版本切换。所以模板③从 v1.2.2 起改用 `PROCESS-NAME-REGEX,^Google Chrome`，覆盖所有以它开头的进程（含 Beta / Canary）。`verify.sh` 第 3 项会拿**此刻在跑的** Chrome 进程逐个去对规则。
 
@@ -60,6 +61,7 @@
 |---|---|---|---|
 | 2026-07 时的安装 | `claude`（磁盘文件名是 `claude.exe`） | `PROCESS-NAME,claude` | 2026-07-25 实测，见排障手册第 9 条 |
 | **原生安装版 2.1.316** | **版本号本身，如 `2.1.316`**（`~/.local/bin/claude` 是符号链接，指向 `~/.local/share/claude/versions/2.1.316`） | `PROCESS-PATH-REGEX,/.local/share/claude/versions/` | 2026-11-02 实测 |
+| **原生安装版 2.1.358** | **改用 `.app` 包结构，进程名为 `claude`**（真实路径 `~/.local/share/claude/versions/bundles/2.1.358@.../claude.app/Contents/MacOS/claude`）。mihomo v1.19.35 的精确 `ProcessName` 匹配忽略大小写（`rules/common/process.go`），实测先命中 `PROCESS-NAME,Claude`，包内潜在子进程继续由 `PROCESS-PATH-REGEX,/.local/share/claude/versions/` 兜底 | `PROCESS-NAME,claude` + `PROCESS-PATH-REGEX,/.local/share/claude/versions/` | 2026-12-31 实测 |
 | npm 全局安装 | 大概率是 `node` | 没法按进程分流（会把所有 node 程序都拽进来），只能靠域名规则 | **未实测，推测** |
 
 版本号进程名**每次升级都会变**，所以只能按路径匹配。只靠名字规则时，访问 anthropic 域名的请求还有域名规则兜着，但其他请求会漏到机场默认节点。

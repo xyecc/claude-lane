@@ -54,9 +54,27 @@
 「扩展匹配」「预匹配」两个开关都保持**关**。
 
 > `LOCAL-SERVERS` 就是「本地节点」那个组，静态节点在里面。
-> 两条 keyword 已覆盖 claude.ai / claude.com / claudeusercontent.com / anthropic.com 全套，不必再加 DOMAIN-SUFFIX。
-> 可选兜底：`IP-CIDR` `160.79.104.0/23` 和 `153.61.224.0/22` → LOCAL-SERVERS（Anthropic 自有段，DNS 被污染时用）。
-> 可选：`DOMAIN-SUFFIX` `hcaptcha.com` 和 `challenges.cloudflare.com` → LOCAL-SERVERS。这是登录 claude.ai 时的人机验证，不加会走机场节点。
+> 两条 keyword 已覆盖 claude.ai / claude.com / claudeusercontent.com / claudemcpcontent.com / anthropic.com 全套，不必再加 DOMAIN-SUFFIX。
+> 建议一并加上：`DOMAIN-SUFFIX` `hcaptcha.com` 和 `challenges.cloudflare.com` → LOCAL-SERVERS（登录 claude.ai 时的人机验证，不加会走机场节点）；可选兜底 `IP-CIDR` `160.79.104.0/23` 和 `153.61.224.0/22` → LOCAL-SERVERS（Anthropic 自有段）。
+
+**防 QUIC（UDP）直连必查（所有人都要做，不只是 Duet）：**
+
+静态节点关闭了「UDP 转发」后，如果配置文件对不支持 UDP 的节点默认采用直连回退，Safari 或 Claude App 发起的 QUIC（UDP/443）会绕过静态节点直接从国内网络出去。走「配置 → 带 ✔ 的配置 → 编辑纯文本」核对两处：
+
+1. `[General]` 段确认（没有就补一行）：
+   ```ini
+   udp-policy-not-supported-behaviour = REJECT
+   ```
+2. `[Rule]` 正下方（排在上面所有 `LOCAL-SERVERS` 导流规则**之前**）建议显式加上按目的地的 UDP 拒绝：
+   ```ini
+   AND,((PROTOCOL,UDP),(DOMAIN-KEYWORD,claude)),REJECT-NO-DROP
+   AND,((PROTOCOL,UDP),(DOMAIN-KEYWORD,anthropic)),REJECT-NO-DROP
+   AND,((PROTOCOL,UDP),(DOMAIN-SUFFIX,hcaptcha.com)),REJECT-NO-DROP
+   AND,((PROTOCOL,UDP),(DOMAIN-SUFFIX,challenges.cloudflare.com)),REJECT-NO-DROP
+   AND,((PROTOCOL,UDP),(IP-CIDR,160.79.104.0/23)),REJECT-NO-DROP
+   AND,((PROTOCOL,UDP),(IP-CIDR,153.61.224.0/22)),REJECT-NO-DROP
+   ```
+   保存后点「使用配置」。注意别点「更新配置」，它会用远程订阅覆盖你的本地修改。
 
 ### 用 Claude Duet 的话，再加这几条（2026-12-19）
 
@@ -77,14 +95,14 @@ DOMAIN,o1158394.ingest.us.sentry.io,LOCAL-SERVERS
 
 ## 4. 验收（必做，两条都要对）
 
-📷 I11（trace 页 `ip=` 行）· 📷 I12（ipify 页）
+📷 I11（claude.ai trace 页 `ip=` 行）· 📷 I12（cloudflare.com trace 页）
 
 Safari 里依次打开：
 
 | 地址 | 期望 |
 |---|---|
-| `https://claude.ai/cdn-cgi/trace` | 返回里的 `ip=` **等于静态 IP** |
-| `https://api.ipify.org` | **等于机场节点 IP**，≠ 静态 IP |
+| `https://claude.ai/cdn-cgi/trace` | 返回里的 `ip=` **等于静态 IP**，且 `loc=US` |
+| `https://www.cloudflare.com/cdn-cgi/trace` | 返回里的 `ip=` **等于机场节点 IP**，≠ 静态 IP（部分 IEPL 机场节点会重置 `api.ipify.org`，用 Cloudflare trace 对照更稳） |
 
 第二条尤其重要——它证明**没有全局误走静态 IP**（住宅 IP 带宽小、流量贵，全走上去会很难受）。
 
