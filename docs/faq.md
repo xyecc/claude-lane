@@ -14,7 +14,7 @@
 
 ## 静态住宅 IP 有什么要求？
 
-见 README「准备三样东西」那张表——**最容易买错的是买成了轮换（Rotating）IP**，那个不能用。本仓库不推荐具体服务商（理由见文末「购买 / 下载渠道」）。
+见 README「准备三样东西」那张表——**最容易买错的是买成了轮换（Rotating）IP**，那个不能用。拿到新 IP 后建议花 1 分钟先验卡：用 `ipinfo.io` 看底层运营商（优先 `AT&T` / `Verizon` / `Spectrum` / `Frontier` / `Cox` 等本土宽带，避开代理转租子网），用 `scamalytics.com` 确认 `Proxy / VPN / Server` 与黑名单全为 `No` 且欺诈分低（优选 `< 25`）；复制四元组时注意选 **SOCKS5 端口号**（详见 [`account-safety.md`](account-safety.md) 第五节）。本仓库不推荐具体服务商（理由见文末「购买 / 下载渠道」）。
 
 ## 配完多久生效？
 
@@ -26,7 +26,7 @@
 
 ## 订阅付款也要走静态 IP 吗？
 
-默认**不走**（v1.1.0 起支付规则移到了 `templates/optional-payment-rules.yaml`，默认不启用）。两个原因：一是加了之后你在**任何网站**用 Stripe / Google Pay 付款都会走静态 IP，会稀释"这个 IP 只访问 Anthropic"的画像；二是 Claude 订阅**中国大陆发行的卡全部不可用**（借记、信用卡都不行），只能用海外办理的信用卡或虚拟卡——卡本身不行的话，改 IP 也没用。确有需要再照那个模板追加。
+**平时不需要，但本机要付 Claude 订阅或进 Billing 页时强烈建议开启。** `templates/optional-payment-rules.yaml`（v1.2.6 起已补齐第 0 节按目的地 UDP 拒绝）默认关闭，因为加了之后你在**任何网站**用 Stripe / Google Pay 付款都会走小带宽静态 IP；而且 Claude 订阅**中国大陆发行的卡全部不可用**（借记、信用卡都不行），只能用海外卡或虚拟卡。但机场规则通常自带 `stripe.com → 其他地区节点`，如果你在本机网页端付订阅费却没开这组规则，就会出现"claude.ai 在美国、Stripe 付款在新加坡/日本"的分裂——所以**付款期间建议启用该模板，或至少把机场默认节点临时切到美国**（详见 [`account-safety.md`](account-safety.md) 第四节）。
 
 ## 配砸了怎么恢复？
 
@@ -48,7 +48,7 @@ Claude 流量会全部失败（Claude 组指着一个连不上的节点）。跑
 
 先跑 `verify.sh` 定位是不是专线的问题：
 
-- **六项全绿** → 不是专线的事。常见原因：claude.ai 里还挂着旧地区的活跃会话没撤销（最常见）；同一浏览器登了多个 Claude 账号；账号本身触发了别的风控（见 [`account-safety.md`](account-safety.md)）；或者就是 Anthropic 侧的临时抽风，等等再看。
+- **六项全绿** → 不是专线的事。常见原因：claude.ai 里还挂着旧地区的活跃会话没撤销（最常见）；同一浏览器登了多个 Claude 账号；账号本身触发了别的风控或 Persona 核验（见 [`account-safety.md`](account-safety.md) 第四节）；或者就是 Anthropic 侧的临时抽风。**如果当场再次弹窗，保持页面别关，立刻跑 `bash scripts/verify.sh --snapshot`**，能抓出脱敏的真实出错请求与策略链归因（见排障手册第 15 条）。
 - **第 4 项红**（出口不对）→ 静态 IP 挂了或到期，或链式的美国节点不通。
 - **第 2 项红**（组指向错）→ 在 GUI 里手滑把组改了，改回去。
 - **浏览器里异常但桌面版正常** → 典型 QUIC 漏流，见排障手册第 2 条；模板还停在 v1.2.2 及以前的，换 Safari / Edge 等浏览器也会漏，按 v1.2.3 对齐一次。

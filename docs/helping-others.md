@@ -11,12 +11,12 @@
 ```
 提前 1-3 天   ① 一条命令装 Clash（从国内 OSS 下载，不用翻墙）
 （对方自己） ② 导订阅：会翻墙 → 直接买【推荐机场】；不会 → 先导你给的临时订阅，跑通后再买、再换
-             ③ 开 TUN + 服务模式 → 验收：api.ipify.org 显示国外 IP      ← 从这一刻他能上外网
-             ④ 买静态 IP（美国·静态·SOCKS5）→ ipinfo 验证 ASN=ISP → 存好四元组
+             ③ 开 TUN + 服务模式 → 验收：cloudflare.com/cdn-cgi/trace 显示国外 IP      ← 从这一刻他能上外网
+             ④ 买静态 IP（美国·静态·SOCKS5）→ ipinfo + scamalytics 验卡 → 存好四元组（拿 SOCKS5 端口）
              ⑤ 手机：美区 Apple ID + 礼品卡 + 买小火箭（iPhone 才需要）
 当天 ≈20 分钟 ⑥ 配专线：Mac 用 agent 或（将来）一条命令；Windows 远程走 /remote-setup（scripts/windows/），手工版见 windows-setup.md
 （你在线）      凭证他自己粘 → 点一下订阅卡片 → 浏览器两条验收
-之后          ⑦ 注册 Claude（最后才注册）；手机照 iphone-notes.md 5 分钟
+之后          ⑦ 注册和付款都在专线验收全绿之后（建议先用免费版对话几天，再在电脑网页端付款）；手机照 iphone-notes.md 5 分钟
 ```
 
 **门槛规则**：③ 和 ④ 的验收截图没发来，不约 ⑥ 的时间。
@@ -58,14 +58,14 @@ $ProgressPreference='SilentlyContinue'; iwr https://claude-lane-release-prod-202
 
 —— 第 3 步：开 TUN ——
 「设置」里打开「服务模式」（会弹管理员确认，点是）和「TUN 模式」；「代理」页上面选「规则」。
-✅ 验收：浏览器打开 https://api.ipify.org ，显示一个国外 IP 就对了，截图发我。
+✅ 验收：浏览器打开 https://www.cloudflare.com/cdn-cgi/trace ，看到 loc= 不是 CN、ip= 是国外 IP 就对了，截图发我。
 到这里你已经能上外网了，后面的步骤才能做。
 
 —— 第 4 步：买静态 IP ——
 【服务商，如 IPRoyal】→ 选「Static Residential / ISP」→ 国家 United States → 协议 SOCKS5 → 最低档、买 1 个。
 ⚠️ 别买成 Rotating（轮换）IP。
-买完会拿到 4 样：主机、端口、用户名、密码——存进备忘录，不用发给我。
-✅ 验收：打开 https://ipinfo.io ，把「主机」那个 IP 填进搜索框，截图 ASN type（要是 ISP）和 Privacy 一栏（要全是 false）发我。买错了今晚就能退。
+买完会拿到 4 样：主机、端口、用户名、密码——存进备忘录，不用发给我（⚠️ 端口务必复制 SOCKS5 的，别复制成 HTTP 端口）。
+✅ 验收：打开 https://ipinfo.io 确认运营商是本土宽带（ISP），再打开 https://scamalytics.com 确认欺诈分低（优选 < 25）且黑名单全为 No，截图发我。买错了 24 小时内找客服免费换或退。
 
 —— 手机（iPhone）——
 需要一个美区 Apple ID 和一张美区礼品卡（$5 够）来买 Shadowrocket（$2.99）。这步比较绕，明天一起做；有现成美区 ID 的直接告诉我。

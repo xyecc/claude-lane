@@ -6,6 +6,20 @@
 
 ---
 
+## v1.2.8 — 2027-01-01（经验沉淀与全库文档对齐）
+
+**把 2026-12-31 ~ 2027-01-01 排查与换线实战中的全部经验沉淀进公开文档，并修正全库过时描述。** 纯文档与版本号更新，规则模板和脚本逻辑与 `v1.2.7` 完全一致。
+
+- **`docs/account-safety.md` 大幅扩充**：
+  - 第二节补齐专用浏览器 Profile 隔离习惯（独立资料、关「使用安全 DNS」、不装改时区/防指纹扩展）及避免跨区 Google OAuth 一键登录；
+  - 新增**第四节「注册、订阅付款与身份验证（KYC）避坑」**：暖号节奏、付款与认证期间的「同国兜底」原则（网页启用支付模板或将机场默认节点临时切美国）、手机端拔 SIM 卡 / 开飞行模式连 Wi-Fi + 关定位、iOS 钥匙串残留与苹果内购风控提醒、以及 Persona 手机扫码用 Safari 拍摄技巧；
+  - 新增**第五节「静态住宅 IP 验卡标准与换号本地隔离清理」**：`ipinfo.io` + `scamalytics.com` 验卡与避开代理转租子网、确认 SOCKS5 端口、macOS 专用 Chrome Profile 一键 `.app` 启动器、以及「保资产（`projects/`、`vm_bundles/`、MCP）、去身份（`~/.claude.json*`、桌面登录态与钥匙串）」的 700 归档清理边界。
+- **`docs/iphone-notes.md` 第 5 节扩充**：补充手机端敏感操作时默认节点切美国、拔 SIM 卡 / 飞行模式连 Wi-Fi、警惕 iOS 钥匙串与内购风控、以及多颗静态 IP 用 `Claude` 策略组 + `ISP-` 前缀平滑切换的做法。
+- **`docs/faq.md` 更新**：校正支付规则说明（日常可关、本机付订阅费或进 Billing 时应开启含 UDP 拒绝的模板或临时切美国节点），补充静态 IP 验卡要点及 `--snapshot` 当场归因提示。
+- **修正全库过时口径**：
+  - `README.md`：`14 个坑` → `15 个坑`，`verify.sh` 示例输出更新为 `v1.2.7+` 双通道格式；
+  - `CLAUDE.md`、`docs/windows-setup.md`、`docs/helping-others.md`：探测对照从单点 `api.ipify.org` 统一改为 `www.cloudflare.com/cdn-cgi/trace`，Windows 手册 W10 同步最新规则替换说明，协助者手册补充 SOCKS5 端口与 `scamalytics` 验卡及「先免费试用几天再付款」顺序。
+
 ## v1.2.7 — 2027-01-01（补漏：订阅身份验证 Persona 域名及 WebRTC STUN 防漏）
 
 **补上 Anthropic 第三方实名身份验证服务 Persona（`withpersona.com`）的专线导流与按目的地 UDP 拒绝。** Persona 的托管认证页、CDN、SDK 以及活体摄像头 WebRTC 信令/STUN（`inquiry.withpersona.com`、`webrtc-stun.withpersona.com` 等）均在 `withpersona.com` 下。此前模板未纳入该域名，导致认证页默认走机场节点且 WebRTC STUN UDP 可能穿透或失败。

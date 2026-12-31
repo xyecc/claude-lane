@@ -35,7 +35,7 @@
 1. 装 Verge：`brew install --cask clash-verge-rev`；没有 Homebrew 就把官方下载页给用户手动装：https://github.com/clash-verge-rev/clash-verge-rev/releases
 2. 问用户要**机场订阅链接**（机场官网 / 订单邮件里有），让用户打开 Verge →「订阅」页 → 粘贴链接 → 导入。然后读 `$CFG/profiles.yaml` 确认出现了 `type: remote` 条目。
 3. 让用户在 Verge 设置里开 **TUN 模式**、保持**规则模式**；同时退出旧代理软件。
-4. 验证基础网络通：`curl -sS --max-time 15 https://api.ipify.org` 有返回才进 Phase 0。
+4. 验证基础网络通：`curl -sS --max-time 15 https://www.cloudflare.com/cdn-cgi/trace` 有返回才进 Phase 0（部分 IEPL 节点会重置 `api.ipify.org`，用 Cloudflare trace 更稳）。
 
 STOP 条件：用户不肯退出旧代理软件；用户拿不到订阅链接。
 
@@ -52,7 +52,7 @@ STOP 条件：用户不肯退出旧代理软件；用户拿不到订阅链接。
 2. **TUN + 规则模式**：`$CFG/clash-verge.yaml` 里 `tun:` 段 `enable: true`；`mode: rule`
 3. **订阅已导入且含美国节点**：API `GET /proxies`，在节点名里搜（不区分大小写）「美国 | US | USA | America | United States | 🇺🇸 | Los Angeles | LA | San Jose | Seattle | Dallas | Phoenix | Ashburn | LAX | SJC」，把找到的美国节点名列出来（Phase 1 要用）。注意 `US` 会误匹配 `AUS`（澳洲）/`RUS`（俄罗斯），人工过一遍剔除。**一个都没搜到时不要直接 STOP**：先把订阅的完整节点名列表贴给用户人工指认（机场命名千奇百怪），用户确认确实没有美国节点才停
 4. **排查其他 VPN（红线）**：`scutil --nc list`，除 Tailscale 外任何处于 `(Connected)` 的 VPN（尤其 Shadowrocket）都必须先让用户断开并建议卸载。**STOP：用户不处理就不继续**——这是实测导致整机断网的雷。
-5. **当前出口基线**：`curl -sS --max-time 15 https://api.ipify.org?format=json` 记下当前机场出口 IP，后面对比用
+5. **当前出口基线**：`curl -sS --max-time 15 https://www.cloudflare.com/cdn-cgi/trace` 记下当前机场出口 IP 与国家（`ip=` / `loc=`），后面对比用
 6. **平台与依赖**：`uname` 必须是 `Darwin`（本方案只支持 macOS，Windows/Linux 直接告诉用户不支持、指向 `docs/porting.md`）；`command -v python3 curl` 都要有（`verify.sh` 依赖；python3 缺失见 `docs/troubleshooting.md` 第 11 条——装 python.org 官方 pkg 即可，不必让用户装 1.5 GB 的 Xcode 命令行工具）；用到 brew 安装时先确认 `command -v brew`，没有就给官方下载页让用户手动装，别假设有 Homebrew
 
 STOP 条件：Clash 没装/没跑 → 回 Phase -1 处理；订阅里没有美国节点 → 让用户换含美国节点的套餐。
@@ -105,7 +105,7 @@ bash scripts/backup.sh "$CFG/profiles.yaml" \
 3. `templates/3-rules.yaml` → rules 文件：整体照抄，**规则顺序不能动**（UDP 拦截必须在最前）。最前面一组按目的地拒绝发往 Claude 的 UDP，不管是哪个程序发的（v1.2.3 起，程序改名也不怕）；后面的进程级拦截覆盖了 Chrome（正则匹配，能扛住 Helper 改名）、Claude 桌面版全家，以及 Claude Code（按名字 `claude` / `claude.exe`，外加按安装路径匹配原生安装版的版本号进程名）。**不要把正则规则改回精确名**，原因见 `docs/compatibility.md`。写入后可以先离线核对一次：`python3 scripts/lanecheck.py rules "$CFG/profiles/<rules uid>.yaml"`（会拿本机在跑的进程逐个对规则）
 4. `templates/4-merge.yaml` → merge 文件：sniffer 段照抄（若用户 merge 文件里已有其他顶层配置，保留并追加 sniffer 段）
 
-**不要默认加支付规则**：`templates/optional-payment-rules.yaml` 默认不启用（副作用是任何网站的 Stripe/Google Pay 付款都走静态 IP，且 Claude 订阅本来就不收中国大陆发行的卡）。只有用户主动提出"想让订阅付款也走这条线"才加，加之前把副作用讲清楚。
+**不要默认加支付规则**：`templates/optional-payment-rules.yaml` 默认不启用（副作用是任何网站的 Stripe/Google Pay 付款都走静态 IP，且 Claude 订阅本来就不收中国大陆发行的卡）。但如果用户明确打算**在本机浏览器里付 Claude 订阅或进 Billing 页**，需提醒机场默认规则通常会把 `stripe.com` 分到非美节点，询问是否一并启用该模板（**必须同时加上其中的第 0 节按目的地 UDP 拒绝**），或在付款期间把机场默认节点临时切到美国。
 
 ## Phase 4：激活
 

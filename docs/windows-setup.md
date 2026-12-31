@@ -14,7 +14,7 @@
 | W02 | SmartScreen「更多信息 → 仍要运行」 | 装软件 |
 | W03 | 「订阅」页：粘贴链接 → 导入 → 卡片出现并高亮 | 装软件 |
 | W04 | 「设置」页：服务模式 / TUN 模式两个开关打开、模式=规则 | 装软件 |
-| W05 | 浏览器 `api.ipify.org` 显示机场 IP | 装软件·验收 |
+| W05 | 浏览器 `www.cloudflare.com/cdn-cgi/trace` 显示机场 IP | 装软件·验收 |
 | W06 | 右键订阅卡片弹出的菜单（编辑节点 / 分组 / 规则 / Merge） | 配置 |
 | W07 | 「编辑节点」编辑器粘好模板①（凭证打码） | 配置 |
 | W08 | 「代理」页里美国节点的名字（复制用） | 配置 |
@@ -52,7 +52,7 @@
 
 ### W05 验收（截图发协助者）
 
-- 浏览器打开 https://api.ipify.org ——显示的应该是一个**国外 IP**（机场节点），不再是你本地的 IP。
+- 浏览器打开 https://www.cloudflare.com/cdn-cgi/trace —— `ip=` 那行显示的应该是一个**国外 IP**（机场节点），不再是你本地的 IP（部分 IEPL 节点会重置 `api.ipify.org`）。
 - 📷 W05
 
 > ⚠️ 电脑上如果装过 Clash for Windows / v2rayN / Shadowrocket 等其他代理软件，**必须退出**（最好卸载）——两个代理抢路由是本方案第一红线，症状从规则失效到整机断网都有。
@@ -82,9 +82,11 @@
 ### W10 编辑规则 ← 模板③（Windows 进程名版）
 
 - 打开「编辑规则」，粘 `templates/3-rules.yaml`，然后做 Windows 替换：
-  - 两行 Chrome 的 QUIC 拦截：`Google Chrome Helper` 和 `Google Chrome` 都改成 **`chrome.exe`**（Edge 用 `msedge.exe`）
+  - 第 0 节（按目的地拒绝 UDP，含 `withpersona.com`、`http-intake.logs.us5.datadoghq.com` 等）**整组原样保留在最前面**
+  - Chrome 的 QUIC 拦截：`AND,((PROCESS-NAME-REGEX,^Google Chrome),(NETWORK,UDP),(DST-PORT,443)),REJECT` 改成 `AND,((PROCESS-NAME,chrome.exe),(NETWORK,UDP),(DST-PORT,443)),REJECT`（Edge 再加一条 `msedge.exe`）
   - Claude 桌面版：在原有 `Claude` 各行旁边**再加一份 `Claude.exe`** 的同样规则（UDP 拒绝一条 + 导流一条）；`claude.exe`（Claude Code）保持不动
-  - 其余域名 / IP 段规则原样，**顺序不动**，QUIC 拦截仍在最前
+  - 其余域名 / IP 段规则原样，**顺序不动**，UDP 拦截仍在最前
+  - （也可直接照抄 `scripts/windows/lane-config.ps1` 里已同步好的 Windows 版规则块）
 - ⚠️ 进程名以真机为准：激活后打开 Claude 用一下，到「连接」页看每条连接显示的进程名，凡是 Claude 相关却没走 `Claude` 组的，把它的进程名照样式补一条规则。
 - 📷 W10
 
@@ -103,8 +105,8 @@
 
 | 打开 | 期望 |
 |---|---|
-| `https://claude.ai/cdn-cgi/trace` | `ip=` 那行 **等于静态 IP** |
-| `https://api.ipify.org` | **等于机场节点 IP**，≠ 静态 IP（证明没全局误走静态） |
+| `https://claude.ai/cdn-cgi/trace` | `ip=` 那行 **等于静态 IP**，且 `loc=US` |
+| `https://www.cloudflare.com/cdn-cgi/trace` | `ip=` 那行 **等于机场节点 IP**，≠ 静态 IP（证明没全局误走静态） |
 
 再看「连接」页：claude.ai / anthropic.com 的连接，链路显示经过 `Claude` 组和 `US-Static`；其他网站不经过。📷 W13 · 📷 W14
 

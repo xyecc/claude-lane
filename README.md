@@ -9,7 +9,7 @@
 - **效果**：Anthropic 看到的出口 IP = 你的静态住宅 IP，永久固定；其他网站的线路和速度不受影响。
 - **代价**：一份美国静态住宅 IP（约 $4–6/月，最低档就够）+ 你已有的机场订阅（套餐里必须有美国节点）。
 - **你要动手的只有 4 件事**：（新装 Verge 时）贴一次订阅链接 → 自己跑一次 `scripts/set-credentials.sh` → 在 Clash Verge「订阅」页点一下订阅卡片 → 去 claude.ai 撤销旧会话重登。其余全由 agent 完成，凭证不进对话。
-- **实际使用情况**：这是作者自己搭环境攒下来的一些经验，跨两台 Mac、一台 Windows、一台 iPhone 用了约一年。**它只管网络出口，没办法保证账号百分之百不被封。** 仓库 2026-04 才整理成文，git 历史比实际使用时间短；排障手册里的 14 个坑全部来自真实故障。
+- **实际使用情况**：这是作者自己搭环境攒下来的一些经验，跨两台 Mac、一台 Windows、一台 iPhone 用了约一年。**它只管网络出口，没办法保证账号百分之百不被封。** 仓库 2026-04 才整理成文，git 历史比实际使用时间短；排障手册里的 15 个坑全部来自真实故障。
 
 ![架构：只有 Claude 流量走链式静态住宅 IP](docs/assets/architecture.svg)
 
@@ -97,18 +97,22 @@ bash scripts/verify.sh
 
 ```
 == Claude 专线验证 ==
-[1/6] 内核与 TUN          ✅ mihomo API 可达  ✅ TUN 已接管路由
-[2/6] 策略组状态          ✅ Claude 组 → 🇺🇸 US-Static  ✅ US-Chain 组 → 🇺🇸 美国节点 03
-[3/6] 规则完整性          ✅ 发往 Claude 的 UDP 按目的地拒绝  ✅ Chrome QUIC 拦截覆盖在跑的进程  ✅ 在跑的 Claude 进程都有规则  ✅ 遥测域名规则存在
-[4/6] 出口双验（关键）
-  ✅ claude.ai 出口 = 198.51.100.10 (US) <- 与基线一致
-  ✅ 普通流量出口 = 203.0.113.55 <- 机场节点, 未误走静态
+   当前静态节点: 🇺🇸 US-Static | 节点服务器: 198.51.100.10 | 本地代理端口: 7897
+[1/6] 内核与 TUN          ✅ mihomo API 可达  ✅ TUN 已接管路由（utun1024）
+[2/6] 策略组与最终节点    ✅ Claude 组 → Claude → 🇺🇸 US-Static  ✅ US-Chain 组 → US-Chain → 🇺🇸 美国节点 03  ✅ 无其他组误用静态节点
+[3/6] 规则完整性（含首条命中防截胡校验）
+  ✅ 发往 Claude 的 UDP 按目的地拒绝  ✅ Chrome QUIC 拦截覆盖在跑的进程  ✅ 首条可用规则核验通过  ✅ 在跑的 Claude 进程都有规则
+[4/6] 出口双验（关键：分开核验阶段，同时覆盖代理端口与 TUN）
+  ✅ claude.ai 出口（端口 7897）= 198.51.100.10 (US) <- 与基线一致
+  ✅ 普通流量出口（端口 7897，经 cloudflare.com）= 203.0.113.55 (JP) <- 机场节点, 未误走静态
+  ✅ claude.ai 出口（TUN 直出）= 198.51.100.10 (US) <- 与代理端口一致
+  ✅ 普通流量出口（TUN 直出，经 cloudflare.com）= 203.0.113.55 (JP) <- 与专线隔离
 [5/6] 漏流扫描            ✅ 实时连接里没有漏流（检查了 16 条 Claude 相关连接）
 [6/6] 其他 VPN 检测       ✅ 无其他 VPN 在运行
 == 六项全部通过，部署成功 ==
 ```
 
-六项全绿 = 专线没问题，别处找原因（最常见是 claude.ai 里旧地区的会话没撤销，见 FAQ）；有红项 = 按提示对照 `docs/troubleshooting.md`（14 个真实踩过的坑）处理。还不行就把 `verify.sh` 的输出贴出来提 issue——**贴之前记得把静态 IP、节点名、订阅名涂掉**。
+六项全绿 = 专线没问题，别处找原因（最常见是 claude.ai 里旧地区的会话没撤销，或遇到了支付/KYC 规则外问题，见 [FAQ](docs/faq.md) 和 [账号安全清单](docs/account-safety.md)）；有红项 = 按提示对照 `docs/troubleshooting.md`（15 个真实踩过的坑）处理。要抓出错当场证据就跑 `bash scripts/verify.sh --snapshot`；把输出发给别人排查前加 `--redact` 自动给公网 IP 打码。
 
 ## 红线（配完必读）
 
@@ -142,10 +146,10 @@ bash scripts/verify.sh
 | `scripts/backup.sh` / `rollback.sh` | 按次备份 / 精确回滚某次部署（新建的文件会被删除） |
 | `scripts/selftest.sh` | 烟雾测试 88 项（沙箱跑，改脚本后先跑它） |
 | `docs/manual-setup.md` | 人肉版部署手册（不用 agent 的等价流程） |
-| `docs/troubleshooting.md` | 排障手册（14 个真实踩过的坑） |
+| `docs/troubleshooting.md` | 排障手册（15 个真实踩过的坑） |
 | `docs/compatibility.md` | 版本兼容记录：Clash Verge / mihomo / Chrome / Claude 各版本的路径与进程名差异（升级后出怪事先看它） |
 | `docs/faq.md` | 常见问题 + 购买 / 下载渠道 |
-| `docs/account-safety.md` | 账号安全清单（遥测环境变量的真相 + 网页版侧习惯 + 系统地区） |
+| `docs/account-safety.md` | 账号安全清单（遥测开关、专用浏览器隔离、注册/付款/手机端避坑、静态 IP 验卡与换号清理） |
 | `docs/windows-setup.md` | Windows 图文部署手册（GUI 粘模板，不用脚本；截图待补） |
 | `docs/iphone-notes.md` | iPhone（Shadowrocket）已验证配方 + 美区 Apple ID 前置 |
 | `docs/helping-others.md` | 帮别人装机：三段异步 + 20 分钟同步的流程、门槛规则、发给对方的消息模板 |
